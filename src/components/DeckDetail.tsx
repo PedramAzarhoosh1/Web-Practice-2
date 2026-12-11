@@ -3,6 +3,7 @@ import { addCard, deckCounts, editCard, removeCard } from '../domain/management'
 import type { ChangeResult } from '../domain/management'
 import type { AppState, Deck, RegularCard } from '../domain/models'
 import CardForm from './CardForm'
+import { isDue } from '../domain/scheduling'
 
 interface Props {
   state: AppState
@@ -47,7 +48,7 @@ export default function DeckDetail({ state, deck, onChange, onBack }: Props) {
         <ul className="card-list">
           {cards.map(card => (
             <li className="panel flashcard" key={card.id}>
-              <div className="card-meta"><span>Box {card.box}</span><span>{card.nextReviewAt <= now ? 'Due now' : `Next review: ${new Date(card.nextReviewAt).toLocaleString()}`}</span></div>
+              <div className="card-meta"><span>Box {card.box}</span><span>{isDue(card, now) ? 'Due now' : `Next review: ${new Date(card.nextReviewAt).toLocaleString()}`}</span></div>
               <h2 dir="auto">{card.question}</h2>
               <p className="answer-label">Answer</p><p className="card-answer" dir="auto">{card.answer}</p>
               {card.kind === 'regular' && <div className="actions">

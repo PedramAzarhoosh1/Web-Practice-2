@@ -1,5 +1,6 @@
 import { createRegularCard } from './create'
 import type { AppState, Timestamp } from './models'
+import { isDue } from './scheduling'
 
 export type ChangeResult =
   | { readonly ok: true; readonly state: AppState }
@@ -96,5 +97,5 @@ export function removeCard(state: AppState, id: string): ChangeResult {
 
 export function deckCounts(state: AppState, deckId: string, now: Timestamp) {
   const cards = state.cards.filter(card => card.deckId === deckId)
-  return { total: cards.length, due: cards.filter(card => card.nextReviewAt <= now).length }
+  return { total: cards.length, due: cards.filter(card => isDue(card, now)).length }
 }

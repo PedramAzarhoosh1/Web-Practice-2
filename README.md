@@ -3,9 +3,9 @@
 A React + TypeScript practice project for a browser-only Leitner flashcard app. See [PRD.md](PRD.md) for acceptance criteria and [AGENTS.md](AGENTS.md) for development rules.
 
 ## Current milestone
-Completed through PDF section 3.2: create, view, rename and delete decks; create, view, edit and delete regular flashcards; automatically save and restore the workspace with LocalStorage. Decks display total and due counts. Forms validate content and deletion requires confirmation.
+Completed through PDF section 3.3: deck and regular-card management, LocalStorage persistence and validation, pure Leitner scheduling, due-card selection, and a Settings page with day/minute intervals. Decks display total and due counts. Forms validate content and deletion requires confirmation.
 
-The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Study-session UI, scheduling transitions, cloze authoring and bonus features are not implemented yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Study-session UI, cloze authoring and bonus features are not implemented yet. Scheduling functions are ready for study sessions in section 4.1; there are no grading buttons yet.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -26,7 +26,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 101 tests cover initial state, card defaults, management, validation, due boundaries, storage round trips, malformed JSON, broken references, settings/session restoration, storage denial, write failure and recovery. These tests run without React or a browser.
+The 138 tests cover initial state, card defaults, management, validation, due boundaries, storage round trips, malformed JSON, broken references, settings/session restoration, storage denial, write failure and recovery. The 37 scheduling tests additionally cover the transition table in both units, timeouts, input immutability, overdue cards, due ordering and setting changes. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -39,6 +39,8 @@ src/
     management.test.ts  Management regression tests
     validation.ts  Runtime shape and relationship checks for saved state
     validation.test.ts  Invalid-data regression tests
+    scheduling.ts  Box transitions, review times, due selection and interval settings
+    scheduling.test.ts  Transition-table and scheduling regression tests
   storage/
     localState.ts  Loading, saving and safe recovery without React
     localState.test.ts  Storage round-trip and failure tests
@@ -46,6 +48,7 @@ src/
     DeckForm.tsx   Create/rename deck form
     CardForm.tsx   Create/edit regular-card form
     DeckDetail.tsx  Deck cards and card actions
+    SettingsPage.tsx  Day/minute selection and interval table
   main.tsx       React entry point with StrictMode
   App.tsx        Shared application state, deck list and deck navigation
   styles.css     Base styles and responsive layout
@@ -113,12 +116,58 @@ After confirming restoration, remove only the temporary backup with `sessionStor
 
 Storage denial and quota failures are covered by injected-storage tests, so there is no need to change your browser settings or fill your storage manually. On a real write failure the app keeps edits in memory and offers **Retry saving**. On a read failure it avoids writing to unreadable storage; enable storage and reload to retry reading.
 
+## Section 3.3: scheduling contract
+This table was written before the scheduling implementation. Each interval is measured from the time the answer is recorded, using the destination box. Day-based scheduling uses fixed 24-hour days; testing mode substitutes minutes for days.
+
+| Starting box | Correct: destination | Correct: interval | Incorrect: destination | Incorrect: interval |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 2 days / minutes | 1 | 1 day / minute |
+| 2 | 3 | 4 days / minutes | 1 | 1 day / minute |
+| 3 | 4 | 8 days / minutes | 1 | 1 day / minute |
+| 4 | 5 | 16 days / minutes | 1 | 1 day / minute |
+| 5 | 5 | 16 days / minutes | 1 | 1 day / minute |
+
+A timeout has the same scheduling effect as an incorrect answer. New cards are an exception to waiting for an interval: they start in box 1 and are due immediately. A card is due at `nextReviewAt <= now`.
+
+`scheduleReview(progress, outcome, unit, now)` returns a new box and next review time without changing the input. The supplied `now` makes scheduling deterministic and independent of React, storage and the real clock. Session code will apply the returned progress to the card and save it together with the session result in section 4.1. `dueCards(cards, deckId, now)` returns only due cards from one deck, oldest first, without changing the source order.
+
+## Review section 3.3 (learner checks)
+Run the scheduling tests alone, then all checks:
+
+```bash
+pnpm test src/domain/scheduling.test.ts
+pnpm test
+pnpm build
+```
+
+Expect 37 scheduling tests, 138 total tests and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
+
+In your browser:
+1. Open **Settings**. Initially, or if you last used standard mode, **Days — standard practice** should be selected with intervals 1, 2, 4, 8 and 16 days.
+2. Select **Minutes — testing mode**. The table should show 1, 2, 4, 8 and 16 minutes.
+3. Reload and reopen Settings. Minutes should still be selected. Keep the same hostname and port so you use the same LocalStorage.
+4. Return to Decks. Existing cards, boxes and due times should be unchanged; changing the unit affects future answers. New cards should still be immediately due in box 1.
+5. Switch back to days and verify the table and saved selection again. Also check that the radio controls and table fit on mobile.
+
+To inspect the calculation directly without changing your cards, run this optional snippet in the browser Console while the Vite development server is running:
+
+```js
+var scheduler = await import('/src/domain/scheduling.ts');
+var checkTime = Date.now();
+var nextProgress = scheduler.scheduleReview({ box: 1, nextReviewAt: 0 }, 'correct', 'minutes', checkTime);
+console.log(nextProgress.box, (nextProgress.nextReviewAt - checkTime) / 60000);
+```
+
+Expect `2 2`: box 2 and a two-minute delay. A correct answer from box 5 yields `5 16`; an incorrect answer from any box yields `1 1`. This snippet needs the development server and does not save or mutate application state. Full grading flows become testable in section 4.1.
+
+Agent verification for this milestone: all 138 tests, strict TypeScript, production build and whitespace checks passed. Browser checks are left to the learner.
+
 ## Persistence design
 - `leitner.state.v1` stores one JSON document. Successful domain changes write the complete next state synchronously, keeping cards and session progress together. Loading is read-only, including React StrictMode's repeated initialization.
 - Missing data starts empty. Validation checks the schema version, required fields, boxes, timestamps, unique identities/names, deck/card/note references and session queues/records before accepting data.
 - Invalid JSON or an invalid document starts a recoverable empty workspace without overwriting the original value. Edits stay in memory until the learner confirms replacement. Unsupported versions follow the same path; no migration is claimed yet.
 - A failed write preserves the in-memory edit and shows a retry action. The prior saved value remains intact when LocalStorage rejects a write.
-- This milestone persists the session/settings models and tests restoration. Their editing/study UI arrives later. Timer deadlines and undo history are intentionally outside persisted state. Multi-tab synchronization is outside this milestone.
+- Persistence covers the session/settings models and tests restoration. The interval setting now has UI; study-session UI arrives later. Timer deadlines and undo history are intentionally outside persisted state. Multi-tab synchronization is outside this milestone.
 
 ## Data model decisions
 - `BoxNumber` accepts only 1 through 5. Timestamps are numbers in milliseconds since the Unix epoch, avoiding Date object conversion when using JSON.

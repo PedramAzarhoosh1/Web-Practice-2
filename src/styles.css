@@ -79,6 +79,16 @@ textarea { resize: vertical; }
 .flashcard h2, .card-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-label { margin-bottom: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-muted); }
 .card-answer { margin-top: var(--space-1); }
+.main-nav { display: flex; gap: var(--space-1); margin-top: var(--space-2); }
+.main-nav button[aria-current="page"] { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+.settings-panel { max-width: 680px; margin-bottom: var(--space-5); }
+.interval-options { border: 0; padding: 0; margin: 0; }
+.interval-options legend { font-weight: 700; font-size: 1.125rem; margin-bottom: var(--space-2); }
+.settings-option { display: flex; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-1); cursor: pointer; }
+.settings-option input { width: auto; margin-top: 0.3rem; accent-color: var(--color-accent); }
+.interval-table { width: 100%; border-collapse: collapse; margin-block: var(--space-3); }
+.interval-table caption { text-align: start; color: var(--color-muted); margin-bottom: var(--space-2); }
+.interval-table th, .interval-table td { text-align: start; padding: var(--space-1); border-bottom: 1px solid var(--color-border); }
 @media (max-width: 480px) {
   .section-heading { align-items: flex-start; flex-direction: column; }
 }

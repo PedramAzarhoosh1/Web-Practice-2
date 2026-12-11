@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import DeckDetail from './components/DeckDetail'
 import DeckForm from './components/DeckForm'
+import SettingsPage from './components/SettingsPage'
 import { addDeck, deckCounts, removeDeck, renameDeck } from './domain/management'
 import type { ChangeResult } from './domain/management'
 import type { Deck } from './domain/models'
 import { loadState, saveState, updateStoredState } from './storage/localState'
+import { setIntervalUnit } from './domain/scheduling'
 
 export default function App() {
   const [stored, setStored] = useState(() => loadState())
   const state = stored.state
+  const [page, setPage] = useState<'decks' | 'settings'>('decks')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<Deck | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -26,6 +29,12 @@ export default function App() {
         <p className="brand">Leitner</p>
         <span className="status">Your learning workspace</span>
       </header>
+      <nav className="main-nav" aria-label="Main navigation">
+        <button className="secondary" aria-current={page === 'decks' ? 'page' : undefined}
+          onClick={() => { setPage('decks'); setSelectedId(null) }}>Decks</button>
+        <button className="secondary" aria-current={page === 'settings' ? 'page' : undefined}
+          onClick={() => setPage('settings')}>Settings</button>
+      </nav>
       {stored.status === 'ready' ? (
         <p className="storage-notice">Your workspace is saved automatically in this browser.</p>
       ) : (
@@ -39,7 +48,11 @@ export default function App() {
           }}>Replace invalid saved data</button>}
         </div>
       )}
-      {selectedDeck ? (
+      {page === 'settings' ? (
+        <SettingsPage intervalUnit={state.settings.intervalUnit} onIntervalUnitChange={unit => {
+          setStored(updateStoredState(stored, setIntervalUnit(state, unit)))
+        }} />
+      ) : selectedDeck ? (
         <DeckDetail key={selectedDeck.id} state={state} deck={selectedDeck} onChange={applyChange} onBack={() => setSelectedId(null)} />
       ) : (
         <section aria-labelledby="decks-title">
