@@ -3,9 +3,9 @@
 A React + TypeScript practice project for a browser-only Leitner flashcard app. See [PRD.md](PRD.md) for acceptance criteria and [AGENTS.md](AGENTS.md) for development rules.
 
 ## Current milestone
-Completed through PDF section 3.3: deck and regular-card management, LocalStorage persistence and validation, pure Leitner scheduling, due-card selection, and a Settings page with day/minute intervals. Decks display total and due counts. Forms validate content and deletion requires confirmation.
+Completed through PDF section 4.1: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal study sessions with reload recovery, early ending and results.
 
-The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Study-session UI, cloze authoring and bonus features are not implemented yet. Scheduling functions are ready for study sessions in section 4.1; there are no grading buttons yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode (section 4.2), search/filter/import/export, cloze authoring and bonus features are not implemented yet.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -26,7 +26,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 138 tests cover initial state, card defaults, management, validation, due boundaries, storage round trips, malformed JSON, broken references, settings/session restoration, storage denial, write failure and recovery. The 37 scheduling tests additionally cover the transition table in both units, timeouts, input immutability, overdue cards, due ordering and setting changes. These tests run without React or a browser.
+The 158 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests and 20 session tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -41,6 +41,11 @@ src/
     validation.test.ts  Invalid-data regression tests
     scheduling.ts  Box transitions, review times, due selection and interval settings
     scheduling.test.ts  Transition-table and scheduling regression tests
+    sessions.ts  Start, reveal, grade, early ending and result calculations
+    sessions.test.ts  Session transitions and persistence regression tests
+  hooks/
+    useWorkspace.ts  Saved workspace and commands against the latest state
+    useNow.ts  Due-count clock with effect cleanup
   storage/
     localState.ts  Loading, saving and safe recovery without React
     localState.test.ts  Storage round-trip and failure tests
@@ -49,6 +54,8 @@ src/
     CardForm.tsx   Create/edit regular-card form
     DeckDetail.tsx  Deck cards and card actions
     SettingsPage.tsx  Day/minute selection and interval table
+    StudyPage.tsx   Question/answer session UI
+    SessionResults.tsx  Completed and early-ended session summaries
   main.tsx       React entry point with StrictMode
   App.tsx        Shared application state, deck list and deck navigation
   styles.css     Base styles and responsive layout
@@ -129,7 +136,7 @@ This table was written before the scheduling implementation. Each interval is me
 
 A timeout has the same scheduling effect as an incorrect answer. New cards are an exception to waiting for an interval: they start in box 1 and are due immediately. A card is due at `nextReviewAt <= now`.
 
-`scheduleReview(progress, outcome, unit, now)` returns a new box and next review time without changing the input. The supplied `now` makes scheduling deterministic and independent of React, storage and the real clock. Session code will apply the returned progress to the card and save it together with the session result in section 4.1. `dueCards(cards, deckId, now)` returns only due cards from one deck, oldest first, without changing the source order.
+`scheduleReview(progress, outcome, unit, now)` returns a new box and next review time without changing the input. The supplied `now` makes scheduling deterministic and independent of React, storage and the real clock. Session code applies the returned progress to the card and saves it together with the recorded answer. `dueCards(cards, deckId, now)` returns only due cards from one deck, oldest first, without changing the source order.
 
 ## Review section 3.3 (learner checks)
 Run the scheduling tests alone, then all checks:
@@ -140,7 +147,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 37 scheduling tests, 138 total tests and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
+Expect 37 scheduling tests, 158 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
 
 In your browser:
 1. Open **Settings**. Initially, or if you last used standard mode, **Days — standard practice** should be selected with intervals 1, 2, 4, 8 and 16 days.
@@ -158,16 +165,56 @@ var nextProgress = scheduler.scheduleReview({ box: 1, nextReviewAt: 0 }, 'correc
 console.log(nextProgress.box, (nextProgress.nextReviewAt - checkTime) / 60000);
 ```
 
-Expect `2 2`: box 2 and a two-minute delay. A correct answer from box 5 yields `5 16`; an incorrect answer from any box yields `1 1`. This snippet needs the development server and does not save or mutate application state. Full grading flows become testable in section 4.1.
+Expect `2 2`: box 2 and a two-minute delay. A correct answer from box 5 yields `5 16`; an incorrect answer from any box yields `1 1`. This snippet needs the development server and does not save or mutate application state. Grading flows are now testable through study sessions.
 
-Agent verification for this milestone: all 138 tests, strict TypeScript, production build and whitespace checks passed. Browser checks are left to the learner.
+Agent verification at section 3.3: all 138 tests then present, strict TypeScript, production build and whitespace checks passed. Browser checks are left to the learner.
+
+## Section 4.1: session state contract
+The states and button transitions were specified before implementation:
+
+```text
+No session -- Start study (due cards exist) --> Question
+Question -- Reveal answer -------------------> Answer
+Answer -- I knew it / I didn't know it -------> Next question
+Answer -- Last grade ------------------------> Results
+Question or Answer -- End session -----------> Results (ended early)
+Question or Answer -- Leave page / Reload ---> Same card and phase on return
+```
+
+Grading is unavailable before reveal. Every command carries the session and card identity it was intended for; stale commands are rejected. Only one unfinished session is allowed. A session snapshots the currently due card IDs in oldest-first order; newly added or newly due cards wait for the next session. Early ending never changes unanswered cards. With no due cards, no session starts, and the next review time is shown when the deck has cards.
+
+## Review section 4.1 (learner checks)
+Run the session tests and complete checks:
+
+```bash
+pnpm test src/domain/sessions.test.ts
+pnpm test
+pnpm build
+```
+
+Expect 20 session tests, 158 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
+
+1. In Settings, choose Minutes. Create a deck called `Session demo` with three regular cards, in order, and distinct questions/answers. Open the deck and choose **Start study**. Only the first question should appear; grading buttons and the answer should be hidden.
+2. Select **Reveal answer**, then **I knew it**. The second question should appear with its answer hidden. Reload: the app should reopen Study on this same second question, retaining the first grade.
+3. Reveal the second answer and reload again. The same second card and revealed answer should return. Select **I didn’t know it**. Reveal the third answer and select **I knew it**.
+4. Results should show 2 correct, 1 incorrect, 66.7% success, 2 cards that changed box, and an elapsed duration. The first and third cards are now box 2 with a two-minute delay measured from their answer times; the second remains box 1 with a one-minute delay. Select **Back to deck** to inspect them.
+5. Before those intervals expire, **Start study** should be disabled and the nearest next review date shown. With Minutes selected, the first card to become due should enable Start study automatically as time passes. An empty deck should offer adding cards instead of starting an empty session.
+6. For early ending, create another deck with two new cards. Start study and grade only the first. Leave through Decks, open another deck and verify you can only resume the existing session, not start a second one. Return through **Study** or **Resume current session**.
+7. Select **End session** and cancel; the current card should remain. Select it again and confirm. Results should show just the one recorded grade and an early-ending message. The unanswered card should remain box 1 and immediately due; it was not graded by ending the session.
+8. In another short session, try rapidly double-clicking a grading button. Only one answer should be recorded for that card. A stale-command message may appear, but the next card must still require Reveal answer and its own grade.
+9. Leave a session unfinished, navigate to Settings and change the interval unit, then return to Study. The session keeps the unit it started with; the new setting applies to the next session. Reload once more to verify this snapshot is preserved.
+10. Check the study and results layouts on mobile and with keyboard navigation. New questions receive focus, controls have visible focus, and answers remain hidden until revealed.
+
+Session duration is wall-clock elapsed time from start to finish, including time away from the page. Zero-answer early endings report 0% success without division errors. Only the latest session/results are stored; starting a new session replaces completed results. The mode is normal at this milestone, with no countdown. Deleting a deck removes its session; deleting a referenced card clears its session while other cards retain their recorded progress. Confirmation messages explain this.
+
+Session logic is pure and separate from UI. The workspace hook synchronously updates its latest snapshot before rendering so rapid/stale events run against the current session. Each reveal and grade is saved; a grade writes the changed card and answer record together as one LocalStorage document. Due counts refresh every second and when the page becomes visible; the clock effect cleans up its interval and event listener. No UI/browser tests were run by the agent for this milestone.
 
 ## Persistence design
 - `leitner.state.v1` stores one JSON document. Successful domain changes write the complete next state synchronously, keeping cards and session progress together. Loading is read-only, including React StrictMode's repeated initialization.
 - Missing data starts empty. Validation checks the schema version, required fields, boxes, timestamps, unique identities/names, deck/card/note references and session queues/records before accepting data.
 - Invalid JSON or an invalid document starts a recoverable empty workspace without overwriting the original value. Edits stay in memory until the learner confirms replacement. Unsupported versions follow the same path; no migration is claimed yet.
 - A failed write preserves the in-memory edit and shows a retry action. The prior saved value remains intact when LocalStorage rejects a write.
-- Persistence covers the session/settings models and tests restoration. The interval setting now has UI; study-session UI arrives later. Timer deadlines and undo history are intentionally outside persisted state. Multi-tab synchronization is outside this milestone.
+- Persistence covers the session/settings models and tests restoration. Interval settings and normal study sessions now have UI, including restoring the same question/answer phase and already recorded grades. Timer deadlines and undo history are intentionally outside persisted state. Multi-tab synchronization is outside this milestone.
 
 ## Data model decisions
 - `BoxNumber` accepts only 1 through 5. Timestamps are numbers in milliseconds since the Unix epoch, avoiding Date object conversion when using JSON.

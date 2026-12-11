@@ -4,20 +4,25 @@ import type { ChangeResult } from '../domain/management'
 import type { AppState, Deck, RegularCard } from '../domain/models'
 import CardForm from './CardForm'
 import { isDue } from '../domain/scheduling'
+import { nextReviewTime } from '../domain/sessions'
 
 interface Props {
   state: AppState
   deck: Deck
   onChange: (result: ChangeResult) => string | null
   onBack: () => void
+  now: number
+  onStudy: () => void
+  onResumeStudy: () => void
 }
 
-export default function DeckDetail({ state, deck, onChange, onBack }: Props) {
+export default function DeckDetail({ state, deck, onChange, onBack, now, onStudy, onResumeStudy }: Props) {
   const [editor, setEditor] = useState<RegularCard | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const now = Date.now()
   const counts = deckCounts(state, deck.id, now)
   const cards = state.cards.filter(card => card.deckId === deck.id)
+  const active = state.session?.status === 'active' ? state.session : null
+  const nextReview = counts.due === 0 ? nextReviewTime(state.cards, deck.id) : null
   return (
     <section aria-labelledby="deck-title">
       <button className="secondary back" onClick={onBack}>← All decks</button>
@@ -28,6 +33,17 @@ export default function DeckDetail({ state, deck, onChange, onBack }: Props) {
           <p className="muted">{counts.total} {counts.total === 1 ? 'card' : 'cards'} · {counts.due} due</p>
         </div>
         {editor === null && <button onClick={() => setEditor('new')}>Add flashcard</button>}
+      </div>
+      <div className="panel study-launch">
+        {active?.deckId === deck.id ? (
+          <><p className="muted">Your unfinished session is ready to continue.</p><button onClick={onStudy}>Resume study</button></>
+        ) : active ? (
+          <><p className="muted">Finish your current session before starting another deck.</p><button onClick={onResumeStudy}>Resume current session</button></>
+        ) : (
+          <><button disabled={counts.due === 0} onClick={onStudy}>Start study</button>
+            {counts.due === 0 && <p className="muted">{nextReview === null ? 'Add a card to start studying.' : `No cards due. Next review: ${new Date(nextReview).toLocaleString()}`}</p>}
+          </>
+        )}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {editor !== null && (
@@ -54,7 +70,7 @@ export default function DeckDetail({ state, deck, onChange, onBack }: Props) {
               {card.kind === 'regular' && <div className="actions">
                 <button className="secondary" onClick={() => { setError(null); setEditor(card) }} aria-label={`Edit card: ${card.question}`}>Edit</button>
                 <button className="danger" onClick={() => {
-                  if (!window.confirm('Delete this flashcard? This cannot be undone.')) return
+                  if (!window.confirm('Delete this flashcard? Any study session that includes it will also be cleared. Other cards keep their recorded progress. This cannot be undone.')) return
                   const deleteError = onChange(removeCard(state, card.id))
                   setError(deleteError)
                   if (!deleteError && editor !== null && editor !== 'new' && editor.id === card.id) setEditor(null)

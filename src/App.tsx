@@ -2,25 +2,30 @@ import { useState } from 'react'
 import DeckDetail from './components/DeckDetail'
 import DeckForm from './components/DeckForm'
 import SettingsPage from './components/SettingsPage'
+import StudyPage from './components/StudyPage'
 import { addDeck, deckCounts, removeDeck, renameDeck } from './domain/management'
-import type { ChangeResult } from './domain/management'
 import type { Deck } from './domain/models'
-import { loadState, saveState, updateStoredState } from './storage/localState'
 import { setIntervalUnit } from './domain/scheduling'
+import { endStudySession, gradeStudyCard, revealAnswer, startStudySession } from './domain/sessions'
+import { useWorkspace } from './hooks/useWorkspace'
+import { useNow } from './hooks/useNow'
 
 export default function App() {
-  const [stored, setStored] = useState(() => loadState())
+  const { stored, applyChange, dispatch, retrySave } = useWorkspace()
   const state = stored.state
-  const [page, setPage] = useState<'decks' | 'settings'>('decks')
+  const now = useNow()
+  const [page, setPage] = useState<'decks' | 'settings' | 'study'>(() => state.session ? 'study' : 'decks')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<Deck | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [studyError, setStudyError] = useState<string | null>(null)
   const selectedDeck = state.decks.find(deck => deck.id === selectedId)
 
-  function applyChange(result: ChangeResult): string | null {
-    if (!result.ok) return result.error
-    setStored(updateStoredState(stored, result.state))
-    return null
+  function openStudy(deckId: string) {
+    setStudyError(state.session?.status === 'active' && state.session.deckId === deckId
+      ? null
+      : dispatch(current => startStudySession(current, deckId, crypto.randomUUID(), Date.now())))
+    setPage('study')
   }
 
   return (
@@ -34,26 +39,36 @@ export default function App() {
           onClick={() => { setPage('decks'); setSelectedId(null) }}>Decks</button>
         <button className="secondary" aria-current={page === 'settings' ? 'page' : undefined}
           onClick={() => setPage('settings')}>Settings</button>
+        <button className="secondary" aria-current={page === 'study' ? 'page' : undefined}
+          onClick={() => { setStudyError(null); setPage('study') }}>Study</button>
       </nav>
       {stored.status === 'ready' ? (
         <p className="storage-notice">Your workspace is saved automatically in this browser.</p>
       ) : (
         <div className="storage-warning" role="alert">
           <p>{stored.message}</p>
-          {stored.status === 'write-error' && <button className="secondary" onClick={() => setStored(saveState(state))}>Retry saving</button>}
+          {stored.status === 'write-error' && <button className="secondary" onClick={retrySave}>Retry saving</button>}
           {stored.status === 'invalid' && <button className="secondary" onClick={() => {
             if (window.confirm('Replace the invalid saved data with your current workspace? The original saved value will be overwritten.')) {
-              setStored(saveState(state))
+              retrySave()
             }
           }}>Replace invalid saved data</button>}
         </div>
       )}
-      {page === 'settings' ? (
+      {page === 'study' ? (
+        <StudyPage state={state} error={studyError}
+          onReveal={(sessionId, cardId) => setStudyError(dispatch(current => revealAnswer(current, sessionId, cardId)))}
+          onGrade={(sessionId, cardId, outcome) => setStudyError(dispatch(current => gradeStudyCard(current, sessionId, cardId, outcome, Date.now())))}
+          onEnd={sessionId => setStudyError(dispatch(current => endStudySession(current, sessionId, Date.now())))}
+          onBack={deckId => { setSelectedId(deckId); setPage('decks'); setStudyError(null) }} />
+      ) : page === 'settings' ? (
         <SettingsPage intervalUnit={state.settings.intervalUnit} onIntervalUnitChange={unit => {
-          setStored(updateStoredState(stored, setIntervalUnit(state, unit)))
+          dispatch(current => ({ ok: true, state: setIntervalUnit(current, unit) }))
         }} />
       ) : selectedDeck ? (
-        <DeckDetail key={selectedDeck.id} state={state} deck={selectedDeck} onChange={applyChange} onBack={() => setSelectedId(null)} />
+        <DeckDetail key={selectedDeck.id} state={state} deck={selectedDeck} now={now} onChange={applyChange}
+          onBack={() => setSelectedId(null)} onStudy={() => openStudy(selectedDeck.id)}
+          onResumeStudy={() => { setStudyError(null); setPage('study') }} />
       ) : (
         <section aria-labelledby="decks-title">
           <div className="section-heading">
@@ -73,7 +88,7 @@ export default function App() {
           ) : (
             <ul className="deck-grid">
               {state.decks.map(deck => {
-                const counts = deckCounts(state, deck.id, Date.now())
+                const counts = deckCounts(state, deck.id, now)
                 return (
                   <li className="panel deck" key={deck.id}>
                     <h2 dir="auto"><button className="deck-link" onClick={() => { setEditor(null); setError(null); setSelectedId(deck.id) }}>{deck.name}</button></h2>
@@ -81,7 +96,7 @@ export default function App() {
                     <div className="actions">
                       <button className="secondary" aria-label={`Rename deck: ${deck.name}`} onClick={() => { setError(null); setEditor(deck) }}>Rename</button>
                       <button className="danger" aria-label={`Delete deck: ${deck.name}`} onClick={() => {
-                        if (!window.confirm(`Delete “${deck.name}” and all its cards? Any unfinished study session for this deck will also be removed. This cannot be undone.`)) return
+                        if (!window.confirm(`Delete “${deck.name}” and all its cards? Its study session and results will also be removed. This cannot be undone.`)) return
                         const deleteError = applyChange(removeDeck(state, deck.id))
                         setError(deleteError)
                         if (!deleteError && editor !== null && editor !== 'new' && editor.id === deck.id) setEditor(null)
