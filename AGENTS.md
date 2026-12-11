@@ -5,8 +5,8 @@
 - Follow PRD.md and the assignment PDF. Implement required work before bonus features.
 - Add dependencies only for a clear need and record their purpose for the report. Prefer native forms, local React state and plain CSS initially.
 
-## Planned commands
-These commands must be implemented and verified during project setup; they are not available in the planning-only commit.
+## Commands
+The setup provides these commands. Meaningful domain tests will be added with the domain logic; until then, `pnpm test` reports that no test files exist.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the local development server.
 - `pnpm typecheck`: check TypeScript without emitting output.
