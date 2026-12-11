@@ -47,3 +47,36 @@ p { line-height: 1.65; }
   .app-shell { width: calc(100% - 2rem); }
   .welcome { padding-block: var(--space-4); }
 }
+
+button, input, textarea { font: inherit; }
+button { cursor: pointer; border: 1px solid transparent; border-radius: 8px; padding: 0.65rem 1rem; background: var(--color-accent); color: #fff; font-weight: 600; }
+button:hover { filter: brightness(0.94); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #537dbe; outline-offset: 3px; }
+.secondary { background: #fff; border-color: var(--color-border); color: var(--color-accent); }
+.danger { color: #9c2929; background: #fff3f1; }
+.muted { color: var(--color-muted); }
+.milestone-notice { color: var(--color-muted); font-size: 0.875rem; padding: var(--space-2); background: #eef0e8; border-radius: 8px; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); }
+.section-heading h1 { font-size: clamp(2rem, 5vw, 2.75rem); overflow-wrap: anywhere; }
+.section-heading p { margin-block: var(--space-1); }
+.section-heading > button { flex-shrink: 0; }
+.panel { padding: var(--space-3); background: #fff; border: 1px solid var(--color-border); border-radius: 12px; min-width: 0; }
+.deck-grid, .card-list { padding: 0; list-style: none; display: grid; gap: var(--space-2); margin: var(--space-3) 0 var(--space-5); }
+.deck-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.deck-link { color: var(--color-accent); background: transparent; padding: 0; text-align: start; font-size: 1.35rem; overflow-wrap: anywhere; }
+.due-badge { margin-inline-start: var(--space-1); color: var(--color-accent); background: #edf5ed; border-radius: 20px; padding: 0.2rem 0.6rem; font-size: 0.875rem; white-space: nowrap; }
+.actions { display: flex; gap: var(--space-1); flex-wrap: wrap; margin-top: var(--space-2); }
+.form { display: grid; gap: var(--space-1); max-width: 680px; margin-block: var(--space-2); }
+.form h2 { margin-bottom: var(--space-2); }
+.form label { font-weight: 600; }
+input, textarea { width: 100%; color: inherit; background: #fff; padding: 0.7rem; border: 1px solid #93a398; border-radius: 6px; }
+textarea { resize: vertical; }
+.error { color: #9c2929; margin-block: var(--space-1); }
+.back { margin-top: var(--space-3); }
+.card-meta { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; color: var(--color-muted); font-size: 0.875rem; margin-bottom: var(--space-2); }
+.flashcard h2, .card-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-label { margin-bottom: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-muted); }
+.card-answer { margin-top: var(--space-1); }
+@media (max-width: 480px) {
+  .section-heading { align-items: flex-start; flex-direction: column; }
+}

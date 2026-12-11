@@ -6,7 +6,7 @@
 - Add dependencies only for a clear need and record their purpose for the report. Prefer native forms, local React state and plain CSS initially.
 
 ## Commands
-The setup provides these commands. Domain tests currently cover new-card scheduling defaults and initial application state; extend them with each domain feature.
+The setup provides these commands. Domain tests cover initial state, card defaults, deck/card management, validation, due counts, progress preservation and cascade deletion; extend them with each domain feature.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the local development server.
 - `pnpm typecheck`: check TypeScript without emitting output.
