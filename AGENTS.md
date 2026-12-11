@@ -6,7 +6,7 @@
 - Add dependencies only for a clear need and record their purpose for the report. Prefer native forms, local React state and plain CSS initially.
 
 ## Commands
-The setup provides these commands. Meaningful domain tests will be added with the domain logic; until then, `pnpm test` reports that no test files exist.
+The setup provides these commands. Domain tests currently cover new-card scheduling defaults and initial application state; extend them with each domain feature.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the local development server.
 - `pnpm typecheck`: check TypeScript without emitting output.
@@ -45,5 +45,5 @@ The setup provides these commands. Meaningful domain tests will be added with th
 
 ## Collaboration record
 - The learner requested that the agent draft PRD.md and AGENTS.md. These files are agent-authored drafts, which departs from the walkthrough's instruction that the learner author them. Do not describe them as learner-authored.
-- The walkthrough also asks the learner to write data models and request agent critique. Explain that expectation at the modeling milestone and record the actual collaboration honestly.
+- The walkthrough also asks the learner to write data models and request agent critique. The learner instead requested agent implementation of this milestone; the models and initial factory tests are agent-authored and provided for learner review.
 - Keep real prompts, decisions, observations and mistakes for the final report. Do not invent student work, debugging events, test results or agent mistakes.
