@@ -6,7 +6,7 @@
 - Add dependencies only for a clear need and record their purpose for the report. Prefer native forms, local React state and plain CSS initially.
 
 ## Commands
-The setup provides these commands. Domain tests cover initial state, card defaults, deck/card management, validation, due counts, progress preservation and cascade deletion; extend them with each domain feature.
+The setup provides these commands. Tests cover initial state, card defaults, management, runtime validation, due counts, progress preservation, cascade deletion and storage round trips/failures; extend them with each domain feature.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the local development server.
 - `pnpm typecheck`: check TypeScript without emitting output.
@@ -24,6 +24,7 @@ The setup provides these commands. Domain tests cover initial state, card defaul
 
 ## Work and verification
 - Proceed one walkthrough milestone at a time. Complete the work and verification, then stop and give the learner the files to review and an exact suggested commit command and message. The learner handles all reviews and commits; do not stage files or create commits.
+- The learner performs browser checks from section 3.2 onward. Do not open or control a browser to test the app; run code checks and give the learner exact manual steps and expected results.
 - Keep PRD.md and this file committed before application code. Update documentation when decisions change.
 - Track package.json, the pnpm lockfile, source and shared configuration. Ignore node_modules/, dist/, logs, env.local, local environment files and machine-specific settings.
 - Before storage implementation, discuss failure cases and test malformed JSON and a card missing its box.

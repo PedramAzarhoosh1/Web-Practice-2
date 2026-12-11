@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import DeckDetail from './components/DeckDetail'
 import DeckForm from './components/DeckForm'
-import { createInitialState } from './domain/create'
 import { addDeck, deckCounts, removeDeck, renameDeck } from './domain/management'
 import type { ChangeResult } from './domain/management'
 import type { Deck } from './domain/models'
+import { loadState, saveState, updateStoredState } from './storage/localState'
 
 export default function App() {
-  const [state, setState] = useState(createInitialState)
+  const [stored, setStored] = useState(() => loadState())
+  const state = stored.state
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<Deck | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -15,7 +16,7 @@ export default function App() {
 
   function applyChange(result: ChangeResult): string | null {
     if (!result.ok) return result.error
-    setState(result.state)
+    setStored(updateStoredState(stored, result.state))
     return null
   }
 
@@ -25,7 +26,19 @@ export default function App() {
         <p className="brand">Leitner</p>
         <span className="status">Your learning workspace</span>
       </header>
-      <p className="milestone-notice">Practice preview: changes stay in this tab until you reload. Saving to your browser comes in the next step.</p>
+      {stored.status === 'ready' ? (
+        <p className="storage-notice">Your workspace is saved automatically in this browser.</p>
+      ) : (
+        <div className="storage-warning" role="alert">
+          <p>{stored.message}</p>
+          {stored.status === 'write-error' && <button className="secondary" onClick={() => setStored(saveState(state))}>Retry saving</button>}
+          {stored.status === 'invalid' && <button className="secondary" onClick={() => {
+            if (window.confirm('Replace the invalid saved data with your current workspace? The original saved value will be overwritten.')) {
+              setStored(saveState(state))
+            }
+          }}>Replace invalid saved data</button>}
+        </div>
+      )}
       {selectedDeck ? (
         <DeckDetail key={selectedDeck.id} state={state} deck={selectedDeck} onChange={applyChange} onBack={() => setSelectedId(null)} />
       ) : (

@@ -3,9 +3,9 @@
 A React + TypeScript practice project for a browser-only Leitner flashcard app. See [PRD.md](PRD.md) for acceptance criteria and [AGENTS.md](AGENTS.md) for development rules.
 
 ## Current milestone
-Completed through PDF section 3.1: create, view, rename and delete decks; create, view, edit and delete regular flashcards. Decks display total and due counts. Forms validate content and deletion requires confirmation.
+Completed through PDF section 3.2: create, view, rename and delete decks; create, view, edit and delete regular flashcards; automatically save and restore the workspace with LocalStorage. Decks display total and due counts. Forms validate content and deletion requires confirmation.
 
-Data is currently held in React state and is lost on reload. LocalStorage is the next milestone (section 3.2). Study sessions, scheduling transitions, cloze authoring and bonus features are not implemented yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Study-session UI, scheduling transitions, cloze authoring and bonus features are not implemented yet.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -26,7 +26,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 22 domain tests cover initial state, new cards, blank and duplicate names, missing records, card validation, progress-preserving edits, cascade deletion, unrelated-data preservation and the exact due-time boundary. These tests run without React or a browser.
+The 101 tests cover initial state, card defaults, management, validation, due boundaries, storage round trips, malformed JSON, broken references, settings/session restoration, storage denial, write failure and recovery. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -37,6 +37,11 @@ src/
     create.test.ts  Tests for initial-state and scheduling defaults
     management.ts  Pure deck/card operations, validation and due counts
     management.test.ts  Management regression tests
+    validation.ts  Runtime shape and relationship checks for saved state
+    validation.test.ts  Invalid-data regression tests
+  storage/
+    localState.ts  Loading, saving and safe recovery without React
+    localState.test.ts  Storage round-trip and failure tests
   components/
     DeckForm.tsx   Create/rename deck form
     CardForm.tsx   Create/edit regular-card form
@@ -49,7 +54,7 @@ vite.config.ts   React plugin and Node-based domain test configuration
 tsconfig.json    Strict TypeScript settings
 ```
 
-Domain logic stays independent of React. No routing, storage or global state library is needed at this milestone.
+Domain logic stays independent of React. Persistence uses the native LocalStorage API; no routing, storage or global state dependency has been added.
 
 ## Review section 3.1
 1. Create a deck named `Biology`. Try a blank name and ` biology `; both should be rejected (duplicates ignore case and surrounding whitespace).
@@ -58,11 +63,62 @@ Domain logic stays independent of React. No routing, storage or global state lib
 4. Edit a card and verify the displayed content changes. It remains in box 1 and keeps its review time. Tests also cover preserving an advanced box.
 5. Cancel card deletion, then confirm it. Return to All decks and check that total and due counts reflect the remaining card.
 6. Cancel deck deletion and verify it remains. Confirm deletion and verify it disappears along with its cards.
-7. Check the forms and list on a narrow/mobile viewport. Reload only after reviewing: reload intentionally clears data until section 3.2.
+7. Check the forms and list on a narrow/mobile viewport. From section 3.2 onward, reload should retain all successful changes.
 
 Management uses immutable state changes with validation in the domain layer. New records receive UUIDs in the UI. Deck deletion removes related cards, notes and its session atomically. Card deletion clears a session referencing that card to avoid dangling references; session UI is a later milestone. Cloze cards must eventually be edited through their source note, so the regular-card operations reject them.
 
 Verification performed for section 3.1: strict TypeScript and production build; all 22 domain tests; browser checks for creation, rename/edit, blank fields, duplicate names, due counts, cancellation/confirmation of card and deck deletion; and mobile deck/form layouts at a 375px viewport without horizontal overflow. The unfinished-session cascade is tested at the domain level because sessions cannot yet be created in the UI.
+
+## Review section 3.2 (learner browser checks)
+Keep the same URL, including hostname and port, throughout these checks: `localhost` and `127.0.0.1` have separate storage. Start with disposable practice data. Browser checks for this milestone are for the learner; the agent ran code checks only.
+
+1. Create a deck and two cards, edit one and delete the other. Reload. The deck, edited card, counts and box should remain. Reopen the deck after reload; page selection and unsaved form drafts are temporary UI state.
+2. Close and reopen the same URL. Data should still be there. Delete a disposable deck and reload to verify it stays deleted.
+3. Keep a deck with at least one card, open Developer Tools > Console and back up the saved workspace for the corruption checks:
+
+```js
+sessionStorage.setItem('leitner.reviewBackup', localStorage.getItem('leitner.state.v1') ?? '');
+```
+
+4. Test malformed JSON:
+
+```js
+localStorage.setItem('leitner.state.v1', '{');
+location.reload();
+```
+
+Expect an empty but usable app and a warning. In the Console, `localStorage.getItem('leitner.state.v1')` should still return `{`. Creating a temporary deck must not overwrite it. Choose **Replace invalid saved data**, cancel, and check it remains unchanged. Choose the button again and confirm; the temporary workspace should now save and survive reload.
+
+5. Test a valid JSON document with a card missing its box, using the backup from step 3:
+
+```js
+var testState = JSON.parse(sessionStorage.getItem('leitner.reviewBackup') ?? '{}');
+delete testState.cards[0].box;
+localStorage.setItem('leitner.state.v1', JSON.stringify(testState));
+location.reload();
+```
+
+Expect the same safe empty state and warning, with no crash. This check requires a card in the backed-up workspace.
+
+6. Restore the original workspace:
+
+```js
+var reviewBackup = sessionStorage.getItem('leitner.reviewBackup');
+if (reviewBackup) localStorage.setItem('leitner.state.v1', reviewBackup);
+else localStorage.removeItem('leitner.state.v1');
+location.reload();
+```
+
+After confirming restoration, remove only the temporary backup with `sessionStorage.removeItem('leitner.reviewBackup')`.
+
+Storage denial and quota failures are covered by injected-storage tests, so there is no need to change your browser settings or fill your storage manually. On a real write failure the app keeps edits in memory and offers **Retry saving**. On a read failure it avoids writing to unreadable storage; enable storage and reload to retry reading.
+
+## Persistence design
+- `leitner.state.v1` stores one JSON document. Successful domain changes write the complete next state synchronously, keeping cards and session progress together. Loading is read-only, including React StrictMode's repeated initialization.
+- Missing data starts empty. Validation checks the schema version, required fields, boxes, timestamps, unique identities/names, deck/card/note references and session queues/records before accepting data.
+- Invalid JSON or an invalid document starts a recoverable empty workspace without overwriting the original value. Edits stay in memory until the learner confirms replacement. Unsupported versions follow the same path; no migration is claimed yet.
+- A failed write preserves the in-memory edit and shows a retry action. The prior saved value remains intact when LocalStorage rejects a write.
+- This milestone persists the session/settings models and tests restoration. Their editing/study UI arrives later. Timer deadlines and undo history are intentionally outside persisted state. Multi-tab synchronization is outside this milestone.
 
 ## Data model decisions
 - `BoxNumber` accepts only 1 through 5. Timestamps are numbers in milliseconds since the Unix epoch, avoiding Date object conversion when using JSON.
@@ -70,8 +126,8 @@ Verification performed for section 3.1: strict TypeScript and production build; 
 - Cloze notes keep source text and ordered blank identities. Each generated cloze card owns its box and review time. Blank reconciliation is a later milestone; stable blank IDs allow edits without using array positions as identity.
 - Sessions distinguish active question/answer states from completed results. An active session has a current card and an ordered remaining queue. Completed sessions have an end time and reason. Answers retain before/after progress; statistics are derived from these records instead of stored as duplicate counters.
 - Settings default to normal review and day-based intervals. A session snapshots its mode and interval unit. Timer deadlines and undo/redo history will stay in runtime state so reload can reset them as required.
-- One versioned `AppState` document holds decks, cards, notes, settings and a single session slot. This prepares for consistent storage of card/session updates; persistence is not implemented yet.
-- Types do not validate external JSON, ID uniqueness, references, nonempty content or timestamps. Runtime validation will be added before storage/import. Factories currently accept already validated input; the caller will supply unique IDs and the current time.
+- One versioned `AppState` document holds decks, cards, notes, settings and a single session slot, saved together for consistent card/session updates.
+- Types alone do not validate external data. Runtime validation now checks saved JSON, ID uniqueness, references, nonempty content and timestamps before loading. Factories accept already validated input; management validates form content and supplies unique IDs and the current time.
 
 ## Dependencies
 - React and React DOM render the interface.

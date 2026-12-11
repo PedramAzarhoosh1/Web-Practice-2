@@ -55,7 +55,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .secondary { background: #fff; border-color: var(--color-border); color: var(--color-accent); }
 .danger { color: #9c2929; background: #fff3f1; }
 .muted { color: var(--color-muted); }
-.milestone-notice { color: var(--color-muted); font-size: 0.875rem; padding: var(--space-2); background: #eef0e8; border-radius: 8px; }
+.storage-notice { color: var(--color-muted); font-size: 0.875rem; }
+.storage-warning { margin-block: var(--space-2); padding: var(--space-2); background: #fff3db; color: #68460b; border: 1px solid #d6bd87; border-radius: 8px; }
+.storage-warning p { margin-top: 0; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); }
 .section-heading h1 { font-size: clamp(2rem, 5vw, 2.75rem); overflow-wrap: anywhere; }
 .section-heading p { margin-block: var(--space-1); }
