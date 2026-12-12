@@ -4,6 +4,7 @@ export type Timestamp = number
 export type BoxNumber = 1 | 2 | 3 | 4 | 5
 export type IntervalUnit = 'days' | 'minutes'
 export type StudyMode = 'normal' | 'timed'
+export type Theme = 'light' | 'dark'
 
 export interface Deck {
   readonly id: string
@@ -88,6 +89,8 @@ export interface CompletedStudySession extends SessionBase {
 export type StudySession = ActiveStudySession | CompletedStudySession
 
 export interface Settings {
+  /** Optional so workspaces saved before theme support remain valid. */
+  readonly theme?: Theme
   readonly intervalUnit: IntervalUnit
   readonly studyMode: StudyMode
 }

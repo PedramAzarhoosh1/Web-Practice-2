@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import DeckDetail from './components/DeckDetail'
 import DeckForm from './components/DeckForm'
 import SettingsPage from './components/SettingsPage'
 import StudyPage from './components/StudyPage'
 import { addDeck, deckCounts, removeDeck, renameDeck } from './domain/management'
-import type { Deck } from './domain/models'
+import type { Deck, Theme } from './domain/models'
 import { setIntervalUnit } from './domain/scheduling'
 import { endStudySession, gradeStudyCard, revealAnswer, startStudySession } from './domain/sessions'
 import { useWorkspace } from './hooks/useWorkspace'
@@ -13,6 +13,9 @@ import { useNow } from './hooks/useNow'
 export default function App() {
   const { stored, applyChange, dispatch, retrySave } = useWorkspace()
   const state = stored.state
+  const [systemTheme] = useState<Theme>(() => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const theme = state.settings.theme ?? systemTheme
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   const now = useNow()
   const [page, setPage] = useState<'decks' | 'settings' | 'study'>(() => state.session ? 'study' : 'decks')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -32,7 +35,9 @@ export default function App() {
     <main className="app-shell">
       <header className="app-header">
         <p className="brand">Leitner</p>
-        <span className="status">Your learning workspace</span>
+        <button className="secondary" aria-label="Dark theme" aria-pressed={theme === 'dark'} onClick={() => {
+          dispatch(current => ({ ok: true, state: { ...current, settings: { ...current.settings, theme: theme === 'dark' ? 'light' : 'dark' } } }))
+        }}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
       </header>
       <nav className="main-nav" aria-label="Main navigation">
         <button className="secondary" aria-current={page === 'decks' ? 'page' : undefined}

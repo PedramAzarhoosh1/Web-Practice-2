@@ -3,6 +3,10 @@
 A React + TypeScript practice project for a browser-only Leitner flashcard app. See [PRD.md](PRD.md) for acceptance criteria and [AGENTS.md](AGENTS.md) for development rules.
 
 ## Current milestone
+UI review fixes: the header theme button switches between light and dark and saves the choice with workspace settings. Workspaces without a saved theme initially follow the system preference. Deck tiles open from their title, counts or empty space; Rename/Delete remain independent controls. Keyboard users can focus the deck title button and press Enter or Space.
+
+Manual review: toggle the theme, reload and verify it remains selected; inspect cards, forms, Settings, warnings and results in both themes. Click the empty area of a deck tile, then check Rename/Delete without navigating into the deck. Verify keyboard focus is visible around the tile and action buttons. The agent has not performed browser checks for these changes.
+
 Completed through PDF section 4.1: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal study sessions with reload recovery, early ending and results.
 
 The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode (section 4.2), search/filter/import/export, cloze authoring and bonus features are not implemented yet.

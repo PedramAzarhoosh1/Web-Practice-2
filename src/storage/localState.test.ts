@@ -35,6 +35,12 @@ function memoryStorage(initial?: string) {
 }
 
 describe('saved workspace loading', () => {
+  it('restores a saved dark theme without changing the workspace data', () => {
+    const state: AppState = { ...workspace(), settings: { ...workspace().settings, theme: 'dark' } }
+    const { storage } = memoryStorage()
+    expect(saveState(state, () => storage).status).toBe('ready')
+    expect(loadState(() => storage).state).toEqual(state)
+  })
   it('starts empty when storage is missing, without writing on load', () => {
     const { storage, values } = memoryStorage()
     expect(loadState(() => storage)).toEqual({ state: createInitialState(), status: 'ready', message: null })

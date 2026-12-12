@@ -25,7 +25,8 @@ describe('workspace validation', () => {
 
   it.each([
     { schemaVersion: 2 }, { decks: null }, { cards: {} }, { clozeNotes: null },
-    { settings: {} }, { settings: { intervalUnit: 'hours', studyMode: 'normal' } },
+    { settings: {} }, { settings: { intervalUnit: 'days', studyMode: 'normal', theme: 'invalid' } },
+    { settings: { intervalUnit: 'hours', studyMode: 'normal' } },
     { settings: { intervalUnit: 'days', studyMode: 'other' } }, { session: undefined },
   ])('rejects invalid root fields: %j', fields => {
     expect(isAppState({ ...workspace(), ...fields })).toBe(false)

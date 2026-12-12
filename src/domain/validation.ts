@@ -61,6 +61,7 @@ function isNote(value: unknown): value is ClozeNote {
 
 function isSettings(value: unknown): value is Settings {
   return isObject(value) && (value.intervalUnit === 'days' || value.intervalUnit === 'minutes') &&
+    (value.theme === undefined || value.theme === 'light' || value.theme === 'dark') &&
     (value.studyMode === 'normal' || value.studyMode === 'timed')
 }
 
