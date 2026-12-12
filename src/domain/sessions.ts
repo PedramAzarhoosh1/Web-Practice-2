@@ -1,8 +1,9 @@
 import type { ChangeResult } from './management'
 import type {
   ActiveStudySession, AppState, CompletedStudySession, Flashcard,
-  ReviewRecord, StudySession, Timestamp,
+  ReviewOutcome, ReviewRecord, StudySession, Timestamp,
 } from './models'
+import type { CardDeadline } from './timing'
 import { dueCards, scheduleReview } from './scheduling'
 
 function failure(error: string): ChangeResult {
@@ -28,7 +29,7 @@ export function startStudySession(state: AppState, deckId: string, id: string, n
     state: {
       ...state,
       session: {
-        id, deckId, mode: 'normal', intervalUnit: state.settings.intervalUnit, startedAt: now,
+        id, deckId, mode: state.settings.studyMode, intervalUnit: state.settings.intervalUnit, startedAt: now,
         status: 'active', phase: 'question', currentCardId: first.id,
         remainingCardIds: remaining.map(card => card.id), answers: [],
       },
@@ -36,10 +37,14 @@ export function startStudySession(state: AppState, deckId: string, id: string, n
   }
 }
 
-export function revealAnswer(state: AppState, sessionId: string, cardId: string): ChangeResult {
+export function revealAnswer(state: AppState, sessionId: string, cardId: string, now?: Timestamp, timer?: CardDeadline): ChangeResult {
   const session = state.session
   if (session?.status !== 'active' || session.id !== sessionId || session.currentCardId !== cardId) {
     return failure('This card is no longer the current study card.')
+  }
+  if (session.mode === 'timed') {
+    if (now === undefined || !timer || timer.sessionId !== sessionId || timer.cardId !== cardId) return failure('The current card timer is unavailable.')
+    if (now >= timer.expiresAt) return gradeStudyCard(state, sessionId, cardId, 'timeout', now, timer)
   }
   if (session.phase !== 'question') return failure('The answer is already revealed.')
   return { ok: true, state: { ...state, session: { ...session, phase: 'answer' } } }
@@ -60,22 +65,27 @@ function completedSession(
 
 export function gradeStudyCard(
   state: AppState, sessionId: string, cardId: string,
-  outcome: 'correct' | 'incorrect', now: Timestamp,
+  outcome: ReviewOutcome, now: Timestamp, timer?: CardDeadline,
 ): ChangeResult {
   const session = state.session
   if (session?.status !== 'active' || session.id !== sessionId || session.currentCardId !== cardId) {
     return failure('This card is no longer the current study card.')
   }
-  if (session.mode !== 'normal') return failure('Timed study will be available in the next milestone.')
-  if (session.phase !== 'answer') return failure('Reveal the answer before grading this card.')
+  let recordedOutcome = outcome
+  if (session.mode === 'timed') {
+    if (!timer || timer.sessionId !== sessionId || timer.cardId !== cardId) return failure('The current card timer is unavailable.')
+    if (now >= timer.expiresAt) recordedOutcome = 'timeout'
+    else if (outcome === 'timeout') return failure('This card has not timed out yet.')
+  } else if (outcome === 'timeout') return failure('Normal sessions do not have timeouts.')
+  if (recordedOutcome !== 'timeout' && session.phase !== 'answer') return failure('Reveal the answer before grading this card.')
   if (session.answers.some(answer => answer.cardId === cardId)) return failure('This card has already been graded.')
   const card = state.cards.find(item => item.id === cardId && item.deckId === session.deckId)
   if (!card) return failure('Study card not found.')
   // Keep persisted timestamps monotonic if the system clock moves backwards.
   const answeredAt = Math.max(now, session.answers.at(-1)?.answeredAt ?? session.startedAt)
-  const after = scheduleReview(card, outcome, session.intervalUnit, answeredAt)
+  const after = scheduleReview(card, recordedOutcome, session.intervalUnit, answeredAt)
   const answers: readonly ReviewRecord[] = [...session.answers, {
-    cardId, outcome, answeredAt, before: { box: card.box, nextReviewAt: card.nextReviewAt }, after,
+    cardId, outcome: recordedOutcome, answeredAt, before: { box: card.box, nextReviewAt: card.nextReviewAt }, after,
   }]
   const [nextId, ...remainingCardIds] = session.remainingCardIds
   const nextSession: StudySession = nextId === undefined
@@ -84,9 +94,15 @@ export function gradeStudyCard(
   return { ok: true, state: { ...state, cards: state.cards.map(item => item.id === cardId ? { ...item, ...after } : item), session: nextSession } }
 }
 
-export function endStudySession(state: AppState, sessionId: string, now: Timestamp): ChangeResult {
+export function endStudySession(state: AppState, sessionId: string, now: Timestamp, timer?: CardDeadline): ChangeResult {
   const session = state.session
   if (session?.status !== 'active' || session.id !== sessionId) return failure('There is no matching unfinished session.')
+  if (session.mode === 'timed' && (!timer || timer.sessionId !== sessionId || timer.cardId !== session.currentCardId)) return failure('The current card timer is unavailable.')
+  if (session.mode === 'timed' && timer?.sessionId === sessionId && timer.cardId === session.currentCardId && now >= timer.expiresAt) {
+    const expired = gradeStudyCard(state, sessionId, session.currentCardId, 'timeout', now, timer)
+    if (!expired.ok || expired.state.session?.status !== 'active') return expired
+    return { ok: true, state: { ...expired.state, session: completedSession(expired.state.session, expired.state.session.answers, now, 'ended-early') } }
+  }
   return { ok: true, state: { ...state, session: completedSession(session, session.answers, now, 'ended-early') } }
 }
 

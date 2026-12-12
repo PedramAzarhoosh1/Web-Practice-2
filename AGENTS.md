@@ -6,7 +6,7 @@
 - Add dependencies only for a clear need and record their purpose for the report. Prefer native forms, local React state and plain CSS initially.
 
 ## Commands
-The setup provides these commands. Tests cover initial state, management, runtime validation, storage failures, scheduling, and normal sessions including transitions, stale commands, early completion, results and persistence; extend them with each domain feature.
+The setup provides these commands. Tests cover initial state, management, validation, storage, scheduling, normal/timed sessions, deadline boundaries, throttled callbacks, cleanup and duplicate-grade races; extend them with each domain feature.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the local development server.
 - `pnpm typecheck`: check TypeScript without emitting output.

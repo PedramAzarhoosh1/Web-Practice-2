@@ -5,13 +5,14 @@ import SessionResults from './SessionResults'
 interface Props {
   state: AppState
   error: string | null
+  remainingSeconds: number | null
   onReveal: (sessionId: string, cardId: string) => void
   onGrade: (sessionId: string, cardId: string, outcome: 'correct' | 'incorrect') => void
   onEnd: (sessionId: string) => void
   onBack: (deckId: string | null) => void
 }
 
-export default function StudyPage({ state, error, onReveal, onGrade, onEnd, onBack }: Props) {
+export default function StudyPage({ state, error, remainingSeconds, onReveal, onGrade, onEnd, onBack }: Props) {
   const session = state.session
   const questionHeading = useRef<HTMLHeadingElement>(null)
   const currentId = session?.status === 'active' ? session.currentCardId : null
@@ -48,6 +49,9 @@ export default function StudyPage({ state, error, onReveal, onGrade, onEnd, onBa
       </div>
       <p className="muted" aria-live="polite">Card {session.answers.length + 1} of {total} · Box {card.box}</p>
       <progress className="study-progress" value={session.answers.length} max={total} aria-label="Cards reviewed" />
+      {remainingSeconds !== null && <p className={`countdown ${remainingSeconds <= 5 ? 'countdown-warning' : ''}`} role="timer" aria-label="Time remaining">
+        {remainingSeconds}s remaining{remainingSeconds <= 5 ? ' — time is almost up' : ''}
+      </p>}
       {error && <p role="alert" className="error">{error}</p>}
       <article className="panel study-card">
         <p className="eyebrow">Question</p>
@@ -64,7 +68,7 @@ export default function StudyPage({ state, error, onReveal, onGrade, onEnd, onBa
           </div>
         )}
       </article>
-      <p className="muted">You can leave this page and resume later. New cards will wait for your next session.</p>
+      <p className="muted">{session.mode === 'timed' ? 'The clock keeps running when you leave this page or switch tabs. Reloading starts a fresh timer for the current card.' : 'You can leave this page and resume later.'} New cards will wait for your next session.</p>
     </section>
   )
 }

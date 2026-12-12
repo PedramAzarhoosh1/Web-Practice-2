@@ -9,6 +9,7 @@ import { setIntervalUnit } from './domain/scheduling'
 import { endStudySession, gradeStudyCard, revealAnswer, startStudySession } from './domain/sessions'
 import { useWorkspace } from './hooks/useWorkspace'
 import { useNow } from './hooks/useNow'
+import { useTimedSession } from './hooks/useTimedSession'
 
 export default function App() {
   const { stored, applyChange, dispatch, retrySave } = useWorkspace()
@@ -23,6 +24,9 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [studyError, setStudyError] = useState<string | null>(null)
   const selectedDeck = state.decks.find(deck => deck.id === selectedId)
+  const timed = useTimedSession(state.session, timer => {
+    dispatch(current => gradeStudyCard(current, timer.sessionId, timer.cardId, 'timeout', Date.now(), timer))
+  })
 
   function openStudy(deckId: string) {
     setStudyError(state.session?.status === 'active' && state.session.deckId === deckId
@@ -61,13 +65,15 @@ export default function App() {
         </div>
       )}
       {page === 'study' ? (
-        <StudyPage state={state} error={studyError}
-          onReveal={(sessionId, cardId) => setStudyError(dispatch(current => revealAnswer(current, sessionId, cardId)))}
-          onGrade={(sessionId, cardId, outcome) => setStudyError(dispatch(current => gradeStudyCard(current, sessionId, cardId, outcome, Date.now())))}
-          onEnd={sessionId => setStudyError(dispatch(current => endStudySession(current, sessionId, Date.now())))}
+        <StudyPage state={state} error={studyError} remainingSeconds={timed.remainingSeconds}
+          onReveal={(sessionId, cardId) => setStudyError(dispatch(current => revealAnswer(current, sessionId, cardId, Date.now(), timed.deadlineFor(sessionId, cardId))))}
+          onGrade={(sessionId, cardId, outcome) => setStudyError(dispatch(current => gradeStudyCard(current, sessionId, cardId, outcome, Date.now(), timed.deadlineFor(sessionId, cardId))))}
+          onEnd={sessionId => setStudyError(dispatch(current => endStudySession(current, sessionId, Date.now(), current.session?.status === 'active' ? timed.deadlineFor(sessionId, current.session.currentCardId) : undefined)))}
           onBack={deckId => { setSelectedId(deckId); setPage('decks'); setStudyError(null) }} />
       ) : page === 'settings' ? (
-        <SettingsPage intervalUnit={state.settings.intervalUnit} onIntervalUnitChange={unit => {
+        <SettingsPage intervalUnit={state.settings.intervalUnit} studyMode={state.settings.studyMode}
+          onStudyModeChange={mode => { dispatch(current => ({ ok: true, state: { ...current, settings: { ...current.settings, studyMode: mode } } })) }}
+          onIntervalUnitChange={unit => {
           dispatch(current => ({ ok: true, state: setIntervalUnit(current, unit) }))
         }} />
       ) : selectedDeck ? (

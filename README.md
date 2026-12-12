@@ -7,9 +7,9 @@ UI review fixes: the header theme button switches between light and dark and sav
 
 Manual review: toggle the theme, reload and verify it remains selected; inspect cards, forms, Settings, warnings and results in both themes. Click the empty area of a deck tile, then check Rename/Delete without navigating into the deck. Verify keyboard focus is visible around the tile and action buttons. The agent has not performed browser checks for these changes.
 
-Completed through PDF section 4.1: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal study sessions with reload recovery, early ending and results.
+Completed through PDF section 4.2: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal/timed study sessions with reload recovery, early ending and results.
 
-The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode (section 4.2), search/filter/import/export, cloze authoring and bonus features are not implemented yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode has a 15-second deadline per card, a final-five-second warning, automatic timeout grading and a timeout count in results. Search/filter/import/export, cloze authoring and bonus features are not implemented yet.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -30,7 +30,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 158 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests and 20 session tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
+The 178 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests, 20 normal-session tests, 15 timed-session tests and 3 timer-watcher tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -47,9 +47,15 @@ src/
     scheduling.test.ts  Transition-table and scheduling regression tests
     sessions.ts  Start, reveal, grade, early ending and result calculations
     sessions.test.ts  Session transitions and persistence regression tests
+    timing.ts    Runtime deadline values and remaining-time calculation
+    timedSessions.test.ts  Timeout, deadline boundary and race tests
   hooks/
     useWorkspace.ts  Saved workspace and commands against the latest state
     useNow.ts  Due-count clock with effect cleanup
+    useTimedSession.ts  Per-card countdown, visibility/focus checks and cleanup
+  timing/
+    watchDeadline.ts  Wall-clock watcher with explicit disposal
+    watchDeadline.test.ts  Throttling and cleanup tests
   storage/
     localState.ts  Loading, saving and safe recovery without React
     localState.test.ts  Storage round-trip and failure tests
@@ -151,7 +157,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 37 scheduling tests, 158 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
+Expect 37 scheduling tests, 178 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
 
 In your browser:
 1. Open **Settings**. Initially, or if you last used standard mode, **Days — standard practice** should be selected with intervals 1, 2, 4, 8 and 16 days.
@@ -196,9 +202,9 @@ pnpm test
 pnpm build
 ```
 
-Expect 20 session tests, 158 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
+Expect 20 normal-session tests, 178 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
 
-1. In Settings, choose Minutes. Create a deck called `Session demo` with three regular cards, in order, and distinct questions/answers. Open the deck and choose **Start study**. Only the first question should appear; grading buttons and the answer should be hidden.
+1. In Settings, choose Minutes and Normal study mode. Create a deck called `Session demo` with three regular cards, in order, and distinct questions/answers. Open the deck and choose **Start study**. Only the first question should appear; grading buttons and the answer should be hidden.
 2. Select **Reveal answer**, then **I knew it**. The second question should appear with its answer hidden. Reload: the app should reopen Study on this same second question, retaining the first grade.
 3. Reveal the second answer and reload again. The same second card and revealed answer should return. Select **I didn’t know it**. Reveal the third answer and select **I knew it**.
 4. Results should show 2 correct, 1 incorrect, 66.7% success, 2 cards that changed box, and an elapsed duration. The first and third cards are now box 2 with a two-minute delay measured from their answer times; the second remains box 1 with a one-minute delay. Select **Back to deck** to inspect them.
@@ -209,9 +215,32 @@ Expect 20 session tests, 158 total tests and a successful build. Run `pnpm dev` 
 9. Leave a session unfinished, navigate to Settings and change the interval unit, then return to Study. The session keeps the unit it started with; the new setting applies to the next session. Reload once more to verify this snapshot is preserved.
 10. Check the study and results layouts on mobile and with keyboard navigation. New questions receive focus, controls have visible focus, and answers remain hidden until revealed.
 
-Session duration is wall-clock elapsed time from start to finish, including time away from the page. Zero-answer early endings report 0% success without division errors. Only the latest session/results are stored; starting a new session replaces completed results. The mode is normal at this milestone, with no countdown. Deleting a deck removes its session; deleting a referenced card clears its session while other cards retain their recorded progress. Confirmation messages explain this.
+Session duration is wall-clock elapsed time from start to finish, including time away from the page. Zero-answer early endings report 0% success without division errors. Only the latest session/results are stored; starting a new session replaces completed results. Normal mode has no countdown; timed mode is available from section 4.2. Deleting a deck removes its session; deleting a referenced card clears its session while other cards retain their recorded progress. Confirmation messages explain this.
 
 Session logic is pure and separate from UI. The workspace hook synchronously updates its latest snapshot before rendering so rapid/stale events run against the current session. Each reveal and grade is saved; a grade writes the changed card and answer record together as one LocalStorage document. Due counts refresh every second and when the page becomes visible; the clock effect cleans up its interval and event listener. No UI/browser tests were run by the agent for this milestone.
+
+## Review section 4.2 (learner checks)
+Run each command separately:
+
+```bash
+pnpm test src/domain/timedSessions.test.ts src/timing/watchDeadline.test.ts
+pnpm test
+pnpm build
+pnpm dev
+```
+
+Expect 18 focused tests, 178 total tests, and a successful build including strict TypeScript. Browser tests are performed by the learner.
+
+1. In Settings, choose **Timed — 15 seconds per card** and **Minutes — testing mode**. Reload and verify both choices persist. Create a new disposable deck with three cards and start study.
+2. Do not reveal the first card. Expect a countdown starting at 15, a visual warning at 5 seconds and below, then one automatic incorrect answer and advancement to the second question. A timeout does not require revealing the answer.
+3. Wait a few seconds on the second card, then reveal it. The countdown must continue from its remaining time rather than restarting. Double-click **I knew it** before expiry. Only the second card should be graded once; the third card must not be graded by the same clicks.
+4. On the third card, reveal the answer, wait a few seconds and reload. The same revealed card should return with a fresh 15 seconds; the first two grades must remain. Grade it correctly. Results should show 2 correct, 1 incorrect, 1 timed out and 66.7% success. With three new box-1 cards, two cards change box; the timed-out card stays in box 1 and is due one minute after the timeout.
+5. In another fresh timed deck, switch browser tabs for more than 15 seconds, then return. The expired card must already be graded or expire immediately on return, without receiving an extra 15 seconds. Browser throttling/suspension can defer callbacks until return; grading still checks the absolute deadline. More than one card can expire if the browser continues running callbacks in the background.
+6. In a short timed session, reveal an answer and try grading just as the countdown expires. A late click must count as a timeout, and the card must be recorded only once. The code tests cover the exact boundary and both callback orders deterministically.
+7. Navigate to Settings during timed study and select Normal. Return to Study: the current session remains timed, because it snapshots its starting mode. End it early, then start a fresh session; the new session should be normal with no timer. Mode choice is separate from the day/minute interval setting.
+8. Check the warning and countdown in both themes and on mobile. Try End session before expiry: unanswered cards stay unchanged. If a confirmation dialog remains open past the deadline, the expired current card is counted as a timeout before the session ends.
+
+Timed deadlines are runtime-only tokens associated with a session/card pair. They are retained across reveal and navigation but recreated on reload. `gradeStudyCard` checks the deadline itself so a late click cannot beat a delayed callback. The watcher polls the absolute wall clock and rechecks on visibility/focus events. Its effect cleans up the interval and both listeners on a card change, session end or unmount; it does not reset a deadline when React StrictMode reruns effect setup. No animation is used for the warning. No browser verification was performed by the agent.
 
 ## Persistence design
 - `leitner.state.v1` stores one JSON document. Successful domain changes write the complete next state synchronously, keeping cards and session progress together. Loading is read-only, including React StrictMode's repeated initialization.
