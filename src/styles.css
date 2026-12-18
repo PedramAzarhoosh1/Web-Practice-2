@@ -61,11 +61,11 @@ p { line-height: 1.65; }
   .welcome { padding-block: var(--space-4); }
 }
 
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 button { cursor: pointer; border: 1px solid transparent; border-radius: 8px; padding: 0.65rem 1rem; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
 button:hover { filter: brightness(0.94); }
 button:disabled { cursor: not-allowed; opacity: 0.55; filter: none; }
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
 .secondary { background: var(--color-surface); border-color: var(--color-border); color: var(--color-accent); }
 .danger { color: var(--color-danger); background: var(--color-danger-surface); }
 .muted { color: var(--color-muted); }
@@ -86,6 +86,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .form h2 { margin-bottom: var(--space-2); }
 .form label { font-weight: 600; }
 input, textarea { width: 100%; color: inherit; background: var(--color-surface); padding: 0.7rem; border: 1px solid var(--color-input-border); border-radius: 6px; }
+select { width: 100%; padding: 0.7rem; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-input-border); border-radius: 6px; }
+.card-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr); gap: var(--space-1) var(--space-2); }
+.card-controls label { font-weight: 600; }
+.card-controls label:first-child { grid-column: 1; grid-row: 1; }
+.card-controls input { grid-column: 1; grid-row: 2; }
+.card-controls label:nth-of-type(2) { grid-column: 2; grid-row: 1; }
+.card-controls select { grid-column: 2; grid-row: 2; }
+.import-label { display: block; font-weight: 600; margin-block: var(--space-3) var(--space-1); }
 textarea { resize: vertical; }
 .error { color: var(--color-danger); margin-block: var(--space-1); }
 .back { margin-top: var(--space-3); }
@@ -122,6 +130,8 @@ textarea { resize: vertical; }
 .results-grid dd { color: var(--color-accent); font-size: 1.75rem; font-weight: 700; margin: var(--space-1) 0 0; }
 @media (max-width: 480px) {
   .section-heading { align-items: flex-start; flex-direction: column; }
+  .card-controls { grid-template-columns: 1fr; }
+  .card-controls label:first-child, .card-controls input, .card-controls label:nth-of-type(2), .card-controls select { grid-column: 1; grid-row: auto; }
 }
 
 :root[data-theme="dark"] {

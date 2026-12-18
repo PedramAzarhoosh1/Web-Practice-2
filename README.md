@@ -7,9 +7,9 @@ UI review fixes: the header theme button switches between light and dark and sav
 
 Manual review: toggle the theme, reload and verify it remains selected; inspect cards, forms, Settings, warnings and results in both themes. Click the empty area of a deck tile, then check Rename/Delete without navigating into the deck. Verify keyboard focus is visible around the tile and action buttons. The agent has not performed browser checks for these changes.
 
-Completed through PDF section 4.2: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal/timed study sessions with reload recovery, early ending and results.
+Completed through PDF section 4.4: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal/timed study sessions with reload recovery, early ending and results.
 
-The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode has a 15-second deadline per card, a final-five-second warning, automatic timeout grading and a timeout count in results. Search/filter/import/export, cloze authoring and bonus features are not implemented yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode has a 15-second deadline per card, a final-five-second warning, automatic timeout grading and a timeout count in results. The All Cards page combines case-insensitive search with due filters; Settings exports and validates JSON backups before replacement. Cloze authoring and bonus features are not implemented yet.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -30,7 +30,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 178 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests, 20 normal-session tests, 15 timed-session tests and 3 timer-watcher tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
+The 188 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests, 20 normal-session tests, 15 timed-session tests and 3 timer-watcher tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -157,7 +157,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 37 scheduling tests, 178 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
+Expect 37 scheduling tests, 188 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
 
 In your browser:
 1. Open **Settings**. Initially, or if you last used standard mode, **Days — standard practice** should be selected with intervals 1, 2, 4, 8 and 16 days.
@@ -202,7 +202,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 20 normal-session tests, 178 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
+Expect 20 normal-session tests, 188 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
 
 1. In Settings, choose Minutes and Normal study mode. Create a deck called `Session demo` with three regular cards, in order, and distinct questions/answers. Open the deck and choose **Start study**. Only the first question should appear; grading buttons and the answer should be hidden.
 2. Select **Reveal answer**, then **I knew it**. The second question should appear with its answer hidden. Reload: the app should reopen Study on this same second question, retaining the first grade.
@@ -229,7 +229,7 @@ pnpm build
 pnpm dev
 ```
 
-Expect 18 focused tests, 178 total tests, and a successful build including strict TypeScript. Browser tests are performed by the learner.
+Expect 18 focused tests, 188 total tests, and a successful build including strict TypeScript. Browser tests are performed by the learner.
 
 1. In Settings, choose **Timed — 15 seconds per card** and **Minutes — testing mode**. Reload and verify both choices persist. Create a new disposable deck with three cards and start study.
 2. Do not reveal the first card. Expect a countdown starting at 15, a visual warning at 5 seconds and below, then one automatic incorrect answer and advancement to the second question. A timeout does not require revealing the answer.
@@ -268,3 +268,14 @@ The setup follows [Vite's official guide](https://vite.dev/guide/). Dependency v
 
 ## Verification environment
 Node.js 26.7.0 and pnpm 11.25.0.
+
+## Review sections 4.3 and 4.4
+Run `pnpm test` and `pnpm build` separately, then `pnpm dev` to open the app. Expect 188 tests and a successful build. Browser review is yours.
+
+1. Create a few cards with distinct questions and answers. Open **All cards**. Search using upper/lowercase text from a question, then from an answer. Verify both match. Clear search; all cards should return.
+2. In Settings choose Minutes, then study one card so it becomes due later. In All cards choose **Due** and **Not due**. Search while a filter is active; only cards matching both conditions should show. Clear search and switch back to All; no cards should disappear from the original deck.
+3. Go to Settings and select **Export JSON**. Save the file. Edit a deck or card, then import that file. Confirm replacement; the original exported data and review progress should return after reload. Export again and check that it contains decks, cards, settings and the current session.
+4. Try importing a non-JSON text file renamed `.json`, and a JSON file with a card missing its `box`. The app should show an error without changing existing data. Cancel the confirmation for a valid file; data must also remain unchanged.
+5. Check All cards, Settings, the study card and results on a narrow phone viewport in both themes. Inputs and controls should fit, keyboard focus should be visible, and the study card should remain the main focus. Motion is not needed for these flows.
+
+Import replaces the whole workspace, including settings and the latest session, after full structural validation and a confirmation. It does not merge records. Export uses the same versioned format stored locally. Invalid imports never call the workspace update. The filter derives a visible list from the original cards; it never stores filtered results. No additional libraries were needed.

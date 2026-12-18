@@ -3,6 +3,7 @@ import DeckDetail from './components/DeckDetail'
 import DeckForm from './components/DeckForm'
 import SettingsPage from './components/SettingsPage'
 import StudyPage from './components/StudyPage'
+import AllCardsPage from './components/AllCardsPage'
 import { addDeck, deckCounts, removeDeck, renameDeck } from './domain/management'
 import type { Deck, Theme } from './domain/models'
 import { setIntervalUnit } from './domain/scheduling'
@@ -18,7 +19,7 @@ export default function App() {
   const theme = state.settings.theme ?? systemTheme
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   const now = useNow()
-  const [page, setPage] = useState<'decks' | 'settings' | 'study'>(() => state.session ? 'study' : 'decks')
+  const [page, setPage] = useState<'decks' | 'settings' | 'study' | 'cards'>(() => state.session ? 'study' : 'decks')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<Deck | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +49,8 @@ export default function App() {
           onClick={() => { setPage('decks'); setSelectedId(null) }}>Decks</button>
         <button className="secondary" aria-current={page === 'settings' ? 'page' : undefined}
           onClick={() => setPage('settings')}>Settings</button>
+        <button className="secondary" aria-current={page === 'cards' ? 'page' : undefined}
+          onClick={() => setPage('cards')}>All cards</button>
         <button className="secondary" aria-current={page === 'study' ? 'page' : undefined}
           onClick={() => { setStudyError(null); setPage('study') }}>Study</button>
       </nav>
@@ -64,14 +67,15 @@ export default function App() {
           }}>Replace invalid saved data</button>}
         </div>
       )}
-      {page === 'study' ? (
+      {page === 'cards' ? <AllCardsPage state={state} now={now} /> : page === 'study' ? (
         <StudyPage state={state} error={studyError} remainingSeconds={timed.remainingSeconds}
           onReveal={(sessionId, cardId) => setStudyError(dispatch(current => revealAnswer(current, sessionId, cardId, Date.now(), timed.deadlineFor(sessionId, cardId))))}
           onGrade={(sessionId, cardId, outcome) => setStudyError(dispatch(current => gradeStudyCard(current, sessionId, cardId, outcome, Date.now(), timed.deadlineFor(sessionId, cardId))))}
           onEnd={sessionId => setStudyError(dispatch(current => endStudySession(current, sessionId, Date.now(), current.session?.status === 'active' ? timed.deadlineFor(sessionId, current.session.currentCardId) : undefined)))}
           onBack={deckId => { setSelectedId(deckId); setPage('decks'); setStudyError(null) }} />
       ) : page === 'settings' ? (
-        <SettingsPage intervalUnit={state.settings.intervalUnit} studyMode={state.settings.studyMode}
+        <SettingsPage intervalUnit={state.settings.intervalUnit} studyMode={state.settings.studyMode} state={state}
+          onImport={imported => { dispatch(() => ({ ok: true, state: imported })); setSelectedId(null); setStudyError(null) }}
           onStudyModeChange={mode => { dispatch(current => ({ ok: true, state: { ...current, settings: { ...current.settings, studyMode: mode } } })) }}
           onIntervalUnitChange={unit => {
           dispatch(current => ({ ok: true, state: setIntervalUnit(current, unit) }))

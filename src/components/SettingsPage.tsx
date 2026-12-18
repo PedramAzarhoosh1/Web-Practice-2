@@ -1,18 +1,44 @@
-import { useId } from 'react'
-import type { BoxNumber, IntervalUnit, StudyMode } from '../domain/models'
+import { useId, useRef, useState } from 'react'
+import type { AppState, BoxNumber, IntervalUnit, StudyMode } from '../domain/models'
 import { BOX_INTERVALS } from '../domain/scheduling'
+import { exportWorkspace, parseWorkspace } from '../domain/transfer'
 
 interface Props {
   intervalUnit: IntervalUnit
   onIntervalUnitChange: (unit: IntervalUnit) => void
   studyMode: StudyMode
   onStudyModeChange: (mode: StudyMode) => void
+  state: AppState
+  onImport: (state: AppState) => void
 }
 
 const boxes: readonly BoxNumber[] = [1, 2, 3, 4, 5]
 
-export default function SettingsPage({ intervalUnit, onIntervalUnitChange, studyMode, onStudyModeChange }: Props) {
+export default function SettingsPage({ intervalUnit, onIntervalUnitChange, studyMode, onStudyModeChange, state, onImport }: Props) {
   const name = useId()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [transferError, setTransferError] = useState<string | null>(null)
+  const [transferMessage, setTransferMessage] = useState<string | null>(null)
+  function download() {
+    const url = URL.createObjectURL(new Blob([exportWorkspace(state)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'leitner-workspace.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  async function importFile(file: File) {
+    setTransferError(null)
+    setTransferMessage(null)
+    try {
+      const result = parseWorkspace(await file.text())
+      if (!result.ok) { setTransferError(result.error); return }
+      if (!window.confirm(`Replace your current workspace with ${result.state.decks.length} decks and ${result.state.cards.length} cards from this file? This cannot be undone without an export backup.`)) return
+      onImport(result.state)
+      setTransferMessage('Workspace imported successfully.')
+    } catch { setTransferError('The file could not be read.') }
+    finally { if (fileInput.current) fileInput.current.value = '' }
+  }
   return (
     <section aria-labelledby="settings-title">
       <div className="section-heading">
@@ -47,6 +73,18 @@ export default function SettingsPage({ intervalUnit, onIntervalUnitChange, study
           ))}</tbody>
         </table>
         <p className="muted">New cards are ready immediately. Correct answers move up one box, up to box 5; incorrect answers return to box 1.</p>
+      </div>
+      <div className="panel settings-panel">
+        <h2>Backup and restore</h2>
+        <p className="muted">Export a JSON backup of decks, cards, progress, settings and the current session. Import replaces the complete workspace after validation and confirmation.</p>
+        <div className="actions"><button type="button" onClick={download}>Export JSON</button></div>
+        <label className="import-label" htmlFor={`${name}-import`}>Import a Leitner JSON file</label>
+        <input ref={fileInput} id={`${name}-import`} type="file" accept=".json,application/json" onChange={event => {
+          const file = event.target.files?.[0]
+          if (file) void importFile(file)
+        }} />
+        {transferError && <p className="error" role="alert">{transferError}</p>}
+        {transferMessage && <p role="status">{transferMessage}</p>}
       </div>
     </section>
   )
