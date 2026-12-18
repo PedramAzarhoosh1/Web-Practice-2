@@ -4,7 +4,7 @@ import { addCard, removeDeck } from './management'
 import type { ChangeResult } from './management'
 import type { ActiveStudySession, AppState, BoxNumber, CompletedStudySession } from './models'
 import { setIntervalUnit } from './scheduling'
-import { endStudySession, gradeStudyCard, nextReviewTime, revealAnswer, sessionSummary, startStudySession } from './sessions'
+import { endStudySession, gradeStudyCard, nextReviewTime, redoStudyGrade, revealAnswer, sessionSummary, startStudySession, undoStudyGrade } from './sessions'
 import { isAppState } from './validation'
 import { loadState, saveState, STORAGE_KEY, updateStoredState } from '../storage/localState'
 import type { StateStorage } from '../storage/localState'
@@ -258,5 +258,41 @@ describe('session persistence', () => {
     expect(values.get(STORAGE_KEY)).toBe(oldJSON)
     expect(saveState(failed.state, () => storage).status).toBe('ready')
     expect(loadState(() => storage).state).toEqual(next)
+  })
+})
+
+describe('last grade undo and redo', () => {
+  it('restores progress and queue, then reapplies the exact grade and due time', () => {
+    const initial = started()
+    const graded = gradeCurrent(initial, 'correct', now + 100)
+    const review = active(graded).answers[0]
+    if (!review) throw new Error('Expected a review')
+    const undone = changed(undoStudyGrade(graded, 'session', review))
+    expect(undone.cards).toEqual(initial.cards)
+    expect(active(undone)).toEqual({ ...active(initial), phase: 'answer' })
+    expect(changed(redoStudyGrade(undone, 'session', review))).toEqual(graded)
+
+    const replacement = gradeCurrent(undone, 'incorrect', now + 200)
+    expect(redoStudyGrade(replacement, 'session', review).ok).toBe(false)
+    expect(undoStudyGrade(replacement, 'session', review).ok).toBe(false)
+  })
+
+  it('rejects history commands after the session ends or in timed mode', () => {
+    const graded = gradeCurrent(started(), 'correct', now + 100)
+    const session = active(graded)
+    const review = session.answers[0]
+    if (!review) throw new Error('Expected a review')
+    const ended = changed(endStudySession(graded, session.id, now + 200))
+    expect(undoStudyGrade(ended, session.id, review).ok).toBe(false)
+    expect(undoStudyGrade({ ...graded, session: { ...session, mode: 'timed' } }, session.id, review).ok).toBe(false)
+  })
+
+  it('can immediately start again in the same deck after ending early', () => {
+    const graded = gradeCurrent(started(), 'incorrect', now + 100)
+    const ended = changed(endStudySession(graded, 'session', now + 200))
+    const next = changed(startStudySession(ended, 'a', 'again', now + 200))
+    expect(active(next).currentCardId).toBe('second')
+    expect(active(next).remainingCardIds).toEqual(['third'])
+    expect(next.cards).toBe(ended.cards)
   })
 })

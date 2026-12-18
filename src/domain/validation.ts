@@ -1,3 +1,4 @@
+import { parseCloze } from './clozeSyntax'
 import type {
   AppState, ClozeBlank, ClozeNote, Deck, Flashcard, ReviewProgress,
   ReviewRecord, Settings, StudySession,
@@ -50,13 +51,11 @@ function unique(values: readonly string[]): boolean {
 
 function isNote(value: unknown): value is ClozeNote {
   if (!isObject(value) || !isText(value.id) || !isText(value.deckId) || !isText(value.text) || !arrayOf(value.blanks, isBlank)) return false
-  const markers = [...value.text.matchAll(/\[\[([^\[\]]+)\]\]/g)]
-  const remainder = value.text.replace(/\[\[([^\[\]]+)\]\]/g, '')
+  const markers = parseCloze(value.text)
   const blanks = value.blanks
-  return blanks.length > 0 && unique(blanks.map(blank => blank.id)) &&
-    !remainder.includes('[[') && !remainder.includes(']]') &&
+  return markers !== null && unique(blanks.map(blank => blank.id)) &&
     markers.length === blanks.length &&
-    markers.every((marker, index) => marker[1]?.trim() === blanks[index]?.answer)
+    markers.every((marker, index) => marker.answer === blanks[index]?.answer)
 }
 
 function isSettings(value: unknown): value is Settings {

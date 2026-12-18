@@ -7,9 +7,9 @@ UI review fixes: the header theme button switches between light and dark and sav
 
 Manual review: toggle the theme, reload and verify it remains selected; inspect cards, forms, Settings, warnings and results in both themes. Click the empty area of a deck tile, then check Rename/Delete without navigating into the deck. Verify keyboard focus is visible around the tile and action buttons. The agent has not performed browser checks for these changes.
 
-Completed through PDF section 4.4: deck/card management, LocalStorage persistence and validation, Leitner scheduling, day/minute settings, and normal/timed study sessions with reload recovery, early ending and results.
+Completed through PDF section 5.3, including cloze notes, undo and redo in normal study, and written practice.
 
-The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode has a 15-second deadline per card, a final-five-second warning, automatic timeout grading and a timeout count in results. The All Cards page combines case-insensitive search with due filters; Settings exports and validates JSON backups before replacement. Cloze authoring and bonus features are not implemented yet.
+The versioned workspace includes decks, cards, review progress, cloze notes, settings and the single session slot. Invalid saved data opens an empty workspace with a recovery warning and is preserved until explicit replacement. Storage failures keep edits in memory and show a warning. Timed mode has a 15-second deadline per card, a final-five-second warning, automatic timeout grading and a timeout count in results. The All Cards page combines case-insensitive search with due filters; Settings exports and validates JSON backups before replacement.
 
 ## Run locally
 Use Node.js 22.12 or newer and pnpm 11.25.0 (the versions used for verification are recorded below).
@@ -30,7 +30,7 @@ Open the local URL printed by Vite, normally http://localhost:5173. Stop the ser
 | `pnpm build` | Typecheck, then bundle production files into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally for review |
 
-The 188 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests, 20 normal-session tests, 15 timed-session tests and 3 timer-watcher tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
+The 200 tests cover initial state, management, validation, storage, scheduling and study sessions. There are 37 scheduling tests, 23 normal-session tests, 15 timed-session tests and 3 timer-watcher tests. Session checks include oldest-first queues, reveal-before-grade, stale-command rejection, interval snapshots, accurate results, early ending, reload recovery and atomic progress persistence. These tests run without React or a browser.
 
 ## Structure
 ```text
@@ -85,7 +85,7 @@ Domain logic stays independent of React. Persistence uses the native LocalStorag
 6. Cancel deck deletion and verify it remains. Confirm deletion and verify it disappears along with its cards.
 7. Check the forms and list on a narrow/mobile viewport. From section 3.2 onward, reload should retain all successful changes.
 
-Management uses immutable state changes with validation in the domain layer. New records receive UUIDs in the UI. Deck deletion removes related cards, notes and its session atomically. Card deletion clears a session referencing that card to avoid dangling references; session UI is a later milestone. Cloze cards must eventually be edited through their source note, so the regular-card operations reject them.
+Management uses immutable state changes with validation in the domain layer. New records receive UUIDs in the UI. Deck deletion removes related cards, notes and its session atomically. Card deletion clears a session referencing that card to avoid dangling references. Edit or delete generated cloze cards through their source note.
 
 Verification performed for section 3.1: strict TypeScript and production build; all 22 domain tests; browser checks for creation, rename/edit, blank fields, duplicate names, due counts, cancellation/confirmation of card and deck deletion; and mobile deck/form layouts at a 375px viewport without horizontal overflow. The unfinished-session cascade is tested at the domain level because sessions cannot yet be created in the UI.
 
@@ -157,7 +157,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 37 scheduling tests, 188 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
+Expect 37 scheduling tests, 200 total tests at the current milestone, and a successful build (which includes strict TypeScript). The expected transition table was written before implementation and has not been changed to accommodate code behavior.
 
 In your browser:
 1. Open **Settings**. Initially, or if you last used standard mode, **Days — standard practice** should be selected with intervals 1, 2, 4, 8 and 16 days.
@@ -202,7 +202,7 @@ pnpm test
 pnpm build
 ```
 
-Expect 20 normal-session tests, 188 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
+Expect 23 normal-session tests, 200 total tests and a successful build. Run `pnpm dev` for the manual checks below. Keep the same app URL for reload tests and use a new disposable deck so earlier progress does not affect the results.
 
 1. In Settings, choose Minutes and Normal study mode. Create a deck called `Session demo` with three regular cards, in order, and distinct questions/answers. Open the deck and choose **Start study**. Only the first question should appear; grading buttons and the answer should be hidden.
 2. Select **Reveal answer**, then **I knew it**. The second question should appear with its answer hidden. Reload: the app should reopen Study on this same second question, retaining the first grade.
@@ -229,7 +229,7 @@ pnpm build
 pnpm dev
 ```
 
-Expect 18 focused tests, 188 total tests, and a successful build including strict TypeScript. Browser tests are performed by the learner.
+Expect 18 focused tests, 200 total tests, and a successful build including strict TypeScript. Browser tests are performed by the learner.
 
 1. In Settings, choose **Timed — 15 seconds per card** and **Minutes — testing mode**. Reload and verify both choices persist. Create a new disposable deck with three cards and start study.
 2. Do not reveal the first card. Expect a countdown starting at 15, a visual warning at 5 seconds and below, then one automatic incorrect answer and advancement to the second question. A timeout does not require revealing the answer.
@@ -252,7 +252,7 @@ Timed deadlines are runtime-only tokens associated with a session/card pair. The
 ## Data model decisions
 - `BoxNumber` accepts only 1 through 5. Timestamps are numbers in milliseconds since the Unix epoch, avoiding Date object conversion when using JSON.
 - Cards refer to decks by ID. Regular and cloze cards form a discriminated union using `kind`; only cloze cards carry note/blank references.
-- Cloze notes keep source text and ordered blank identities. Each generated cloze card owns its box and review time. Blank reconciliation is a later milestone; stable blank IDs allow edits without using array positions as identity.
+- Cloze notes keep source text and ordered blank identities. Each generated cloze card owns its box and review time. Edits match unchanged answers by text. Identical answers keep their IDs in order of occurrence.
 - Sessions distinguish active question/answer states from completed results. An active session has a current card and an ordered remaining queue. Completed sessions have an end time and reason. Answers retain before/after progress; statistics are derived from these records instead of stored as duplicate counters.
 - Settings default to normal review and day-based intervals. A session snapshots its mode and interval unit. Timer deadlines and undo/redo history will stay in runtime state so reload can reset them as required.
 - One versioned `AppState` document holds decks, cards, notes, settings and a single session slot, saved together for consistent card/session updates.
@@ -270,7 +270,7 @@ The setup follows [Vite's official guide](https://vite.dev/guide/). Dependency v
 Node.js 26.7.0 and pnpm 11.25.0.
 
 ## Review sections 4.3 and 4.4
-Run `pnpm test` and `pnpm build` separately, then `pnpm dev` to open the app. Expect 188 tests and a successful build. Browser review is yours.
+Run `pnpm test` and `pnpm build` separately, then `pnpm dev` to open the app. Expect 200 tests and a successful build. Browser review is yours.
 
 1. Create a few cards with distinct questions and answers. Open **All cards**. Search using upper/lowercase text from a question, then from an answer. Verify both match. Clear search; all cards should return.
 2. In Settings choose Minutes, then study one card so it becomes due later. In All cards choose **Due** and **Not due**. Search while a filter is active; only cards matching both conditions should show. Clear search and switch back to All; no cards should disappear from the original deck.
@@ -279,3 +279,20 @@ Run `pnpm test` and `pnpm build` separately, then `pnpm dev` to open the app. Ex
 5. Check All cards, Settings, the study card and results on a narrow phone viewport in both themes. Inputs and controls should fit, keyboard focus should be visible, and the study card should remain the main focus. Motion is not needed for these flows.
 
 Import replaces the whole workspace, including settings and the latest session, after full structural validation and a confirmation. It does not merge records. Export uses the same versioned format stored locally. Invalid imports never call the workspace update. The filter derives a visible list from the original cards; it never stores filtered results. No additional libraries were needed.
+
+
+## Review sections 5.1 through 5.3
+
+Run `pnpm test`, `pnpm build`, and `pnpm dev`. Use the address printed by Vite.
+
+1. In a fresh deck, select **Add cloze note** and save `The [[Earth]] orbits the [[Sun]].` Expect two cards with one hidden blank each. Try saving a note without markers and a note with an unclosed marker. Both should show an error.
+2. Study the Earth card and mark it correct. End the review early and check that Earth is in Box 2. Edit the note to `The [[Moon]] orbits the [[Earth]].` The Sun card should disappear, Earth should retain its box and exact review date, and Moon should start in Box 1 and be due. Reload to verify persistence.
+3. In a fresh deck with several due cards, start a normal study and grade the first. **Undo grade** should restore its revealed answer, previous progress, and the original session count. **Redo grade** should bring back the exact grade and review date. Undo again, grade differently, and verify redo is gone. Reload during an active session to check that the latest grade persists but undo history is gone. Confirm that timed study has no undo or redo.
+4. After finishing any active review, start **Written practice** from a deck. Use surrounding spaces on one correct answer and deliberately miss another. Expect immediate feedback, final totals, and the question, your response, and the correct answer for the mistake. Check that the card boxes and review dates are the same before and after the quiz. Leaving or reloading discards the quiz.
+5. On **All cards**, check the **Review status** dropdown in both themes and on a narrow screen. It should have a flat background, a single chevron, visible keyboard focus, and selectable options via arrow keys.
+
+### Test minutes and start another review
+
+In **Settings**, select **Normal** and **Minutes — testing mode**, then create a fresh deck with two cards. Start study, reveal the first card, choose **I didn’t know it**, and end the session before answering the second card. On the results page, **Start another study** should be available because the second card is still due. The first card returns to Box 1 and becomes due 1 minute after grading. A correct answer from Box 1 goes to Box 2 and is due after 2 minutes. When every card is scheduled for later, results and the deck show the next review time. Minute mode applies to new sessions and future grades. It does not change review dates already saved.
+
+Results report elapsed wall time, including time away from an unfinished session. Long durations show days and hours. Written practice uses the whole deck regardless of due dates once any active review has ended.

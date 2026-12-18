@@ -57,7 +57,7 @@ export interface ReviewRecord {
   readonly cardId: Flashcard['id']
   readonly outcome: ReviewOutcome
   readonly answeredAt: Timestamp
-  /** Snapshots support box-change reporting and future undo/redo. */
+  /** Snapshots support box-change reporting and undo/redo. */
   readonly before: ReviewProgress
   readonly after: ReviewProgress
 }

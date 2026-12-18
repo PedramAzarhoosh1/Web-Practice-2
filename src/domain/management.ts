@@ -1,5 +1,5 @@
 import { createRegularCard } from './create'
-import type { AppState, Timestamp } from './models'
+import type { AppState, StudySession, Timestamp } from './models'
 import { isDue } from './scheduling'
 
 export type ChangeResult =
@@ -86,13 +86,18 @@ export function removeCard(state: AppState, id: string): ChangeResult {
   const card = state.cards.find(item => item.id === id)
   if (!card) return failure('Card not found.')
   if (card.kind !== 'regular') return failure('Delete this card through its cloze note.')
-  const session = state.session
-  // Session UI is a later milestone; avoid retaining dangling card references.
-  const referencesCard = session !== null && (
-    session.answers.some(answer => answer.cardId === id) ||
-    (session.status === 'active' && (session.currentCardId === id || session.remainingCardIds.includes(id)))
-  )
-  return { ok: true, state: { ...state, cards: state.cards.filter(item => item.id !== id), session: referencesCard ? null : session } }
+  return { ok: true, state: {
+    ...state,
+    cards: state.cards.filter(item => item.id !== id),
+    session: sessionAfterRemovingCards(state.session, new Set([id])),
+  } }
+}
+
+export function sessionAfterRemovingCards(session: StudySession | null, ids: ReadonlySet<string>) {
+  if (!session) return null
+  const referenced = session.answers.some(answer => ids.has(answer.cardId)) ||
+    (session.status === 'active' && (ids.has(session.currentCardId) || session.remainingCardIds.some(id => ids.has(id))))
+  return referenced ? null : session
 }
 
 export function deckCounts(state: AppState, deckId: string, now: Timestamp) {

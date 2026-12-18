@@ -1,9 +1,15 @@
 import { useEffect, useRef } from 'react'
 import type { AppState } from '../domain/models'
+import { deckCounts } from '../domain/management'
+import { nextReviewTime } from '../domain/sessions'
 import SessionResults from './SessionResults'
 
 interface Props {
   state: AppState
+  now: number
+  historyAction: 'undo' | 'redo' | null
+  onHistory: () => void
+  onStart: (deckId: string) => void
   error: string | null
   remainingSeconds: number | null
   onReveal: (sessionId: string, cardId: string) => void
@@ -12,7 +18,7 @@ interface Props {
   onBack: (deckId: string | null) => void
 }
 
-export default function StudyPage({ state, error, remainingSeconds, onReveal, onGrade, onEnd, onBack }: Props) {
+export default function StudyPage({ state, now, historyAction, onHistory, onStart, error, remainingSeconds, onReveal, onGrade, onEnd, onBack }: Props) {
   const session = state.session
   const questionHeading = useRef<HTMLHeadingElement>(null)
   const currentId = session?.status === 'active' ? session.currentCardId : null
@@ -29,9 +35,12 @@ export default function StudyPage({ state, error, remainingSeconds, onReveal, on
 
   const deckName = state.decks.find(deck => deck.id === session.deckId)?.name ?? 'Your deck'
   if (session.status === 'completed') {
+    const due = deckCounts(state, session.deckId, now).due
     return <>
       {error && <p role="alert" className="error">{error}</p>}
-      <SessionResults session={session} deckName={deckName} onBack={() => onBack(session.deckId)} />
+      <SessionResults session={session} deckName={deckName} due={due}
+        nextReview={due ? null : nextReviewTime(state.cards, session.deckId)}
+        onStart={() => onStart(session.deckId)} onBack={() => onBack(session.deckId)} />
     </>
   }
   const card = state.cards.find(item => item.id === session.currentCardId)
@@ -68,6 +77,9 @@ export default function StudyPage({ state, error, remainingSeconds, onReveal, on
           </div>
         )}
       </article>
+      {historyAction && <div className="actions">
+        <button className="secondary" onClick={onHistory}>{historyAction === 'undo' ? 'Undo grade' : 'Redo grade'}</button>
+      </div>}
       <p className="muted">{session.mode === 'timed' ? 'The clock keeps running when you leave this page or switch tabs. Reloading starts a fresh timer for the current card.' : 'You can leave this page and resume later.'} New cards will wait for your next session.</p>
     </section>
   )

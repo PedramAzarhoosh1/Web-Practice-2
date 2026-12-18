@@ -86,7 +86,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .form h2 { margin-bottom: var(--space-2); }
 .form label { font-weight: 600; }
 input, textarea { width: 100%; color: inherit; background: var(--color-surface); padding: 0.7rem; border: 1px solid var(--color-input-border); border-radius: 6px; }
-select { width: 100%; padding: 0.7rem; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-input-border); border-radius: 6px; }
+select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem 2.5rem 0.7rem 0.7rem;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  background-image: linear-gradient(45deg, transparent 50%, var(--color-accent) 50%),
+    linear-gradient(135deg, var(--color-accent) 50%, transparent 50%);
+  background-position: right 1.15rem center, right 0.8rem center;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  border: 1px solid var(--color-input-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+select:not(:disabled):hover { border-color: var(--color-accent); }
+select:disabled { cursor: default; opacity: 0.65; }
+@media (forced-colors: active) {
+  select { appearance: auto; background-image: none; padding-inline-end: 0.7rem; }
+}
+.cloze-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr); gap: var(--space-1) var(--space-2); }
 .card-controls label { font-weight: 600; }
 .card-controls label:first-child { grid-column: 1; grid-row: 1; }

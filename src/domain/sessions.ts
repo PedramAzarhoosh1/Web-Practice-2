@@ -84,14 +84,49 @@ export function gradeStudyCard(
   // Keep persisted timestamps monotonic if the system clock moves backwards.
   const answeredAt = Math.max(now, session.answers.at(-1)?.answeredAt ?? session.startedAt)
   const after = scheduleReview(card, recordedOutcome, session.intervalUnit, answeredAt)
-  const answers: readonly ReviewRecord[] = [...session.answers, {
+  return applyReview(state, session, {
     cardId, outcome: recordedOutcome, answeredAt, before: { box: card.box, nextReviewAt: card.nextReviewAt }, after,
-  }]
+  })
+}
+
+function applyReview(state: AppState, session: ActiveStudySession, review: ReviewRecord): ChangeResult {
+  const answers = [...session.answers, review]
   const [nextId, ...remainingCardIds] = session.remainingCardIds
   const nextSession: StudySession = nextId === undefined
-    ? completedSession(session, answers, answeredAt, 'completed')
+    ? completedSession(session, answers, review.answeredAt, 'completed')
     : { ...session, phase: 'question', currentCardId: nextId, remainingCardIds, answers }
-  return { ok: true, state: { ...state, cards: state.cards.map(item => item.id === cardId ? { ...item, ...after } : item), session: nextSession } }
+  return { ok: true, state: {
+    ...state,
+    cards: state.cards.map(card => card.id === review.cardId ? { ...card, ...review.after } : card),
+    session: nextSession,
+  } }
+}
+
+export function undoStudyGrade(state: AppState, sessionId: string, review: ReviewRecord): ChangeResult {
+  const session = state.session
+  if (session?.status !== 'active' || session.id !== sessionId || session.mode !== 'normal' ||
+    session.answers.at(-1) !== review) return failure('There is no matching grade to undo.')
+  return { ok: true, state: {
+    ...state,
+    cards: state.cards.map(card => card.id === review.cardId ? { ...card, ...review.before } : card),
+    session: {
+      ...session, phase: 'answer', answers: session.answers.slice(0, -1), currentCardId: review.cardId,
+      remainingCardIds: [session.currentCardId, ...session.remainingCardIds],
+    },
+  } }
+}
+
+export function redoStudyGrade(state: AppState, sessionId: string, review: ReviewRecord): ChangeResult {
+  const session = state.session
+  const card = state.cards.find(item => item.id === review.cardId)
+  if (session?.status !== 'active' || session.id !== sessionId || session.mode !== 'normal' ||
+    session.phase !== 'answer' || session.currentCardId !== review.cardId || review.outcome === 'timeout' ||
+    !card || card.box !== review.before.box || card.nextReviewAt !== review.before.nextReviewAt ||
+    session.answers.some(answer => answer.cardId === review.cardId) ||
+    review.answeredAt < (session.answers.at(-1)?.answeredAt ?? session.startedAt)) {
+    return failure('There is no matching grade to redo.')
+  }
+  return applyReview(state, session, review)
 }
 
 export function endStudySession(state: AppState, sessionId: string, now: Timestamp, timer?: CardDeadline): ChangeResult {
