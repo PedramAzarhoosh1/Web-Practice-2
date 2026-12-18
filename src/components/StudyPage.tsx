@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { AppState } from '../domain/models'
 import { deckCounts } from '../domain/management'
-import { nextReviewTime } from '../domain/sessions'
+import { nextReviewTime, reviewCounts } from '../domain/sessions'
 import SessionResults from './SessionResults'
 
 interface Props {
@@ -47,6 +47,7 @@ export default function StudyPage({ state, now, historyAction, onHistory, onStar
   if (!card) {
     return <section className="study-page"><p role="alert" className="error">This study card is unavailable.</p><button onClick={() => onEnd(session.id)}>End session</button></section>
   }
+  const { correct, incorrect } = reviewCounts(session.answers)
   const total = session.answers.length + 1 + session.remainingCardIds.length
   return (
     <section className="study-page" aria-labelledby="study-title">
@@ -56,7 +57,7 @@ export default function StudyPage({ state, now, historyAction, onHistory, onStar
           if (window.confirm('End this session now? Unanswered cards will keep their progress.')) onEnd(session.id)
         }}>End session</button>
       </div>
-      <p className="muted" aria-live="polite">Card {session.answers.length + 1} of {total} · Box {card.box}</p>
+      <p className="muted" aria-live="polite">Card {session.answers.length + 1} of {total} · Box {card.box} · {correct} correct · {incorrect} incorrect</p>
       <progress className="study-progress" value={session.answers.length} max={total} aria-label="Cards reviewed" />
       {remainingSeconds !== null && <p className={`countdown ${remainingSeconds <= 5 ? 'countdown-warning' : ''}`} role="timer" aria-label="Time remaining">
         {remainingSeconds}s remaining{remainingSeconds <= 5 ? ' — time is almost up' : ''}

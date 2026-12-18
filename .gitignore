@@ -11,3 +11,6 @@ env.local
 *.pdf
 .idea/
 .vscode/
+
+# Required final submission report
+!/output/pdf/leitner-final-report.pdf

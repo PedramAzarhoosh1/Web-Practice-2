@@ -141,11 +141,16 @@ export function endStudySession(state: AppState, sessionId: string, now: Timesta
   return { ok: true, state: { ...state, session: completedSession(session, session.answers, now, 'ended-early') } }
 }
 
+export function reviewCounts(answers: readonly ReviewRecord[]) {
+  const correct = answers.filter(answer => answer.outcome === 'correct').length
+  return { correct, incorrect: answers.length - correct }
+}
+
 export function sessionSummary(session: CompletedStudySession) {
-  const correct = session.answers.filter(answer => answer.outcome === 'correct').length
+  const { correct, incorrect } = reviewCounts(session.answers)
   const total = session.answers.length
   return {
-    total, correct, incorrect: total - correct,
+    total, correct, incorrect,
     successRate: total === 0 ? 0 : Math.round(correct / total * 1000) / 10,
     durationMs: Math.max(0, session.finishedAt - session.startedAt),
     changedBoxes: session.answers.filter(answer => answer.before.box !== answer.after.box).length,

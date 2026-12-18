@@ -296,3 +296,31 @@ Run `pnpm test`, `pnpm build`, and `pnpm dev`. Use the address printed by Vite.
 In **Settings**, select **Normal** and **Minutes — testing mode**, then create a fresh deck with two cards. Start study, reveal the first card, choose **I didn’t know it**, and end the session before answering the second card. On the results page, **Start another study** should be available because the second card is still due. The first card returns to Box 1 and becomes due 1 minute after grading. A correct answer from Box 1 goes to Box 2 and is due after 2 minutes. When every card is scheduled for later, results and the deck show the next review time. Minute mode applies to new sessions and future grades. It does not change review dates already saved.
 
 Results report elapsed wall time, including time away from an unfinished session. Long durations show days and hours. Written practice uses the whole deck regardless of due dates once any active review has ended.
+
+## Section 6 final verification
+
+[Final PDF report](output/pdf/leitner-final-report.pdf)
+
+Run `pnpm test`, `pnpm typecheck`, and `pnpm build`. The final agent run passed all 200 tests and the production build. The screenshots in the report are from the learner's browser. Record the results of the following manual scenarios yourself.
+
+For clean test data, run `pnpm dev --port 4174 --strictPort` and use the exact URL Vite prints throughout this checklist. This uses a separate LocalStorage origin from the default dev server. Use disposable decks, especially for the corruption scenario.
+
+| # | Browser check | Expected result |
+| --- | --- | --- |
+| 1 | Create a deck with three flashcards. Edit one, delete another, and reload. | Only two cards remain, including the edited text. Deck counts agree. |
+| 2 | Select **Normal** and **Minutes — testing mode**. Study a fresh two-card deck. Grade one correct and one incorrect. | The results show 1 correct and 1 incorrect. The cards land in Box 2 and Box 1, due 2 and 1 minutes after their respective grades. When no cards are due, the next review time is shown. |
+| 3 | Select **Timed** for a fresh two-card deck. Let card 1 expire. On card 2, reveal the answer and double-click the grade button before expiry. Repeat with a fresh deck and leave the tab in the background for over 15 seconds. | There is a final-five-second warning, a timeout is recorded once as incorrect, and a double-click grades the second card once. On returning to the backgrounded tab, the expired card advances at the next check if it has not advanced already. |
+| 4 | In a new two-card session, grade the first card, reveal the second, and reload. | The second card, its revealed answer and the first grade remain. A timed session starts a fresh 15-second countdown for the current card after reload. |
+| 5 | In the disposable origin only, export a backup, then run the corruption check below. | The app shows a recovery warning and keeps the original invalid value until explicitly replaced. |
+| 6 | Export JSON, rename a test deck, then import the valid export and confirm. Try again with a copy missing a card's `box`. | The valid file restores the previous deck name and progress after reload. The invalid file reports an error and leaves current data intact. |
+| 7 | At 375 px wide, open **All cards**, type part of a card's answer with altered capitalization, and select **Due** or **Not due**. Check both themes and keyboard focus. | Search and filter apply together, and clearing them restores the list. Inputs, results, deck actions and study controls fit without horizontal scrolling. |
+| 8 | Run the three terminal checks above before committing. | Tests, standalone typecheck and the production build exit successfully. |
+
+For step 5, use the browser Console:
+
+```js
+localStorage.setItem('leitner.state.v1', '{')
+location.reload()
+```
+
+After the warning appears, `localStorage.getItem('leitner.state.v1')` should still return `'{'`. To restore the test workspace, use **Replace invalid saved data**, confirm, and import the backup from Settings. For cloze, undo/redo and written practice, also review the [Part 5 scenarios](#review-sections-51-through-53).
